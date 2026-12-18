@@ -39,7 +39,7 @@ docs/       This documentation
 APK picks them up. To build it alone:
 
 ```bash
-cargo ndk -t arm64-v8a -t x86_64 -P 30 build --release --manifest-path bridge/Cargo.toml
+cd bridge && cargo ndk -t arm64-v8a -t x86_64 -P 30 build --release
 ```
 
 The bridge is also an ordinary Rust library, so its tests run on your
