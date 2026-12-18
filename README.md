@@ -55,7 +55,7 @@ See [docs/architecture.md](docs/architecture.md) and [docs/sync.md](docs/sync.md
 You need:
 
 - JDK 17 or newer
-- Android SDK with platform 37.2 and an NDK (set `ANDROID_HOME`)
+- Android SDK with platform 37.2 and NDK 28.2.13676358 (set `ANDROID_HOME`)
 - Rust (via rustup) with the Android targets, and `cargo-ndk`
 
 ```bash

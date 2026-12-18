@@ -10,7 +10,7 @@
 | Kotlin | 2.5.0 |
 | compileSdk / targetSdk | 37.2 / 37 |
 | minSdk | 30 (Android 11) |
-| NDK | any recent one; tested with 28.2 |
+| NDK | 28.2.13676358 (`ndkVersion` in `app/build.gradle.kts`) |
 | Rust | stable, from rustup |
 | cargo-ndk | 4.1.2 |
 
