@@ -1,0 +1,130 @@
+package dev.mbianchi.denote.ui.editor
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dev.mbianchi.denote.bridge.BridgeException
+import dev.mbianchi.denote.ui.BridgeProvider
+import dev.mbianchi.denote.ui.launchReporting
+import dev.mbianchi.denote.ui.reporting
+import dev.mbianchi.denote.ui.userMessage
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+data class EditorState(
+    val loading: Boolean = true,
+    val content: String = "",
+    /** Bumped whenever [content] is replaced from disk, so the text field reloads it. */
+    val loads: Int = 0,
+    val dirty: Boolean = false,
+    val saving: Boolean = false,
+    /** The file changed on disk (usually through sync) while it had unsaved edits. */
+    val conflict: Boolean = false,
+    val preview: Boolean = false,
+    val error: String? = null,
+)
+
+class EditorViewModel(
+    private val bridge: BridgeProvider,
+    private val vault: String,
+    private val path: String,
+    /** Called after a save so sync runs when a connection is available. */
+    private val onSaved: () -> Unit,
+    private val autosaveDelayMs: Long = 800,
+) : ViewModel() {
+    private val _state = MutableStateFlow(EditorState())
+    val state: StateFlow<EditorState> = _state.asStateFlow()
+    private val saving = Mutex()
+    private var autosave: Job? = null
+    private var revision: String? = null
+    private var appliedSeen = -1L
+
+    fun load() = launch("Opening the note") { reload() }
+
+    private suspend fun reload() {
+        val note = bridge().read(vault, path)
+        revision = note.revision
+        _state.update {
+            it.copy(
+                loading = false,
+                content = note.content,
+                loads = it.loads + 1,
+                dirty = false,
+                conflict = false,
+            )
+        }
+    }
+
+    fun edit(content: String) {
+        if (content == _state.value.content) return
+        _state.update { it.copy(content = content, dirty = true) }
+        autosave?.cancel()
+        if (_state.value.conflict) return
+        autosave = viewModelScope.launch {
+            delay(autosaveDelayMs)
+            save()
+        }
+    }
+
+    /** Saves pending edits now, for example when leaving the editor. */
+    fun flush() {
+        autosave?.cancel()
+        if (_state.value.dirty && !_state.value.conflict) viewModelScope.launch { save() }
+    }
+
+    private suspend fun save(overwrite: Boolean = false) = saving.withLock {
+        val content = _state.value.content
+        _state.update { it.copy(saving = true) }
+        try {
+            val note = bridge().write(vault, path, content, revision.takeUnless { overwrite })
+            revision = note.revision
+            // Edits typed during the save stay dirty and are saved by the next autosave.
+            _state.update {
+                it.copy(saving = false, conflict = false, dirty = it.content != content)
+            }
+            onSaved()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: BridgeException) {
+            _state.update {
+                if (error.isConflict) {
+                    it.copy(saving = false, conflict = true)
+                } else {
+                    it.copy(saving = false, error = error.userMessage("Saving"))
+                }
+            }
+        } catch (error: Exception) {
+            _state.update { it.copy(saving = false, error = error.userMessage("Saving")) }
+        }
+    }
+
+    /** Resolves a conflict by keeping this device's text. */
+    fun keepMine() {
+        viewModelScope.launch { save(overwrite = true) }
+    }
+
+    /** Resolves a conflict by dropping this device's unsaved text. */
+    fun takeTheirs() = launch("Reloading the note") { reload() }
+
+    /** Picks up a synced version when there are no unsaved edits. */
+    suspend fun reloadIfSyncApplied() = reporting("Checking for synced changes", {}) {
+        val applied = bridge().events().applied
+        val changed = appliedSeen != -1L && applied != appliedSeen
+        appliedSeen = applied
+        if (changed && !_state.value.dirty && !_state.value.saving) reload()
+    }
+
+    fun togglePreview() = _state.update { it.copy(preview = !it.preview) }
+
+    fun dismissError() = _state.update { it.copy(error = null) }
+
+    private fun launch(action: String, block: suspend () -> Unit) =
+        launchReporting(action, { message -> _state.update { it.copy(loading = false, error = message) } }, block)
+}

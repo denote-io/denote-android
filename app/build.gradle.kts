@@ -1,0 +1,101 @@
+import org.gradle.api.tasks.Exec
+
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
+}
+
+// Android 11. The shared Rust core needs renameat2, which the NDK exposes from this level.
+val minimumSdk = 30
+val rustAbis = listOf("arm64-v8a", "x86_64")
+val rustLibraries = layout.buildDirectory.dir("rustJniLibs")
+
+android {
+    namespace = "dev.mbianchi.denote"
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
+
+    defaultConfig {
+        applicationId = "dev.mbianchi.denote"
+        minSdk = minimumSdk
+        targetSdk = 37
+        versionCode = 1
+        versionName = "0.1.0"
+        // Spelled out so lint can see the x86_64 slice; keep in step with rustAbis.
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    testOptions {
+        // View models log through android.util.Log, which JVM tests stub out.
+        unitTests.isReturnDefaultValues = true
+    }
+
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+
+    sourceSets["main"].jniLibs.directories.add(rustLibraries.get().asFile.path)
+}
+
+// Builds the JNI bridge (bridge/, which wraps denote-core) for every packaged ABI.
+val buildRustBridge = tasks.register<Exec>("buildRustBridge") {
+    group = "build"
+    description = "Cross-compiles the Rust bridge with cargo-ndk."
+    val bridge = rootProject.layout.projectDirectory.dir("bridge")
+    workingDir = bridge.asFile
+    inputs.dir(bridge.dir("src"))
+    inputs.files(bridge.file("Cargo.toml"), bridge.file("Cargo.lock"))
+    outputs.dir(rustLibraries)
+    val ndk = androidComponents.sdkComponents.ndkDirectory
+    doFirst {
+        environment("ANDROID_NDK_HOME", ndk.get().asFile.path)
+    }
+    commandLine(
+        listOf("cargo", "ndk") +
+            rustAbis.flatMap { listOf("-t", it) } +
+            listOf(
+                "-P", minimumSdk.toString(),
+                "-o", rustLibraries.get().asFile.path,
+                "build", "--release", "--locked",
+            ),
+    )
+}
+
+tasks.named("preBuild") { dependsOn(buildRustBridge) }
+
+dependencies {
+    implementation(platform(libs.compose.bom))
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.work.runtime)
+    implementation(libs.compose.ui)
+    implementation(libs.compose.ui.tooling.preview)
+    implementation(libs.compose.material3)
+    implementation(libs.compose.material.icons)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.markdown.renderer)
+    debugImplementation(libs.compose.ui.tooling)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
+}
