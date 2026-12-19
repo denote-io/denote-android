@@ -1,6 +1,8 @@
 package dev.mbianchi.denote.data
 
 import android.content.Context
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.util.Log
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
@@ -23,7 +25,13 @@ import java.util.concurrent.TimeUnit
  * as Android reports a network again.
  */
 class SyncScheduler(private val context: Context) {
-    private val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+    // Any network counts, also one without internet: a paired computer may be on it.
+    private val online = Constraints.Builder()
+        .setRequiredNetworkRequest(
+            NetworkRequest.Builder().removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build(),
+            NetworkType.CONNECTED,
+        )
+        .build()
 
     /** Keeps a periodic background sync alive. Safe to call on every start. */
     fun keepPeriodic() {
@@ -31,7 +39,7 @@ class SyncScheduler(private val context: Context) {
             .setConstraints(online)
             .build()
         WorkManager.getInstance(context)
-            .enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.KEEP, request)
+            .enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.UPDATE, request)
     }
 
     /** Syncs once, now or when the connection returns. */
@@ -65,7 +73,12 @@ class SyncWorker(context: Context, parameters: WorkerParameters) : CoroutineWork
             when (bridge.syncStatus().state) {
                 // Nothing to do until the user sets sync up, unlocks it, or resumes it.
                 SyncState.NOT_CONFIGURED, SyncState.NEEDS_PASSPHRASE, SyncState.PAUSED -> Result.success()
-                else -> if (bridge.syncRun().lastRun?.ok == false) Result.retry() else Result.success()
+                else -> {
+                    val status = bridge.syncRun()
+                    // A paired computer is often off or elsewhere; the periodic sync looks for it again.
+                    val retry = status.lastRun?.ok == false && status.backend?.isPairedComputer != true
+                    if (retry) Result.retry() else Result.success()
+                }
             }
         } catch (error: BridgeException) {
             Log.w(TAG, "Background sync failed: ${error.message}")

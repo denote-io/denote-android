@@ -1,6 +1,12 @@
 package dev.mbianchi.denote.ui.sync
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -44,9 +50,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -112,8 +121,13 @@ fun SyncScreen(viewModel: SyncViewModel, onBack: () -> Unit) {
         ) {
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             when (status.state) {
-                SyncState.NOT_CONFIGURED -> SetupForm(enabled = !state.busy, onSubmit = viewModel::configure)
-                SyncState.NEEDS_PASSPHRASE -> UnlockForm(enabled = !state.busy, onUnlock = viewModel::unlock)
+                SyncState.NOT_CONFIGURED -> Setup(enabled = !state.busy, viewModel)
+                SyncState.NEEDS_PASSPHRASE -> if (status.backend?.isPairedComputer == true) {
+                    Text("The sync key is missing on this phone. Disconnect sync, then scan a new QR code.")
+                    DisconnectButton(enabled = !state.busy, onDisconnect = viewModel::disconnect)
+                } else {
+                    UnlockForm(enabled = !state.busy, onUnlock = viewModel::unlock)
+                }
                 else -> Connected(status, state.busy, viewModel)
             }
         }
@@ -121,7 +135,117 @@ fun SyncScreen(viewModel: SyncViewModel, onBack: () -> Unit) {
 }
 
 @Composable
-private fun SetupForm(enabled: Boolean, onSubmit: (SyncSetupRequest) -> Unit) {
+private fun Setup(enabled: Boolean, viewModel: SyncViewModel) {
+    var storage by rememberSaveable { mutableStateOf(false) }
+    Text(
+        "Sync keeps your vaults the same on this phone and your other devices, end-to-end " +
+            "encrypted. Edits made offline sync later.",
+        style = MaterialTheme.typography.bodyMedium,
+    )
+    if (storage) {
+        OutlinedButton(onClick = { storage = false }) { Text("Use a QR code instead") }
+        StorageForm(enabled, onSubmit = viewModel::configure)
+    } else {
+        PairForm(enabled, onPair = viewModel::pair, onProblem = viewModel::showError)
+        TextButton(onClick = { storage = true }) { Text("Set up WebDAV or S3 storage instead") }
+    }
+}
+
+@ChecksSdkIntAtLeast(api = Build.VERSION_CODES.CINNAMON_BUN)
+private val asksForLocalNetwork = Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN
+
+private fun mayUseLocalNetwork(context: Context) = !asksForLocalNetwork ||
+    ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_LOCAL_NETWORK) ==
+    PackageManager.PERMISSION_GRANTED
+
+private const val LOCAL_NETWORK_NEEDED =
+    "Denote needs the local network permission to reach your computer. Allow it in Android settings."
+
+@Composable
+private fun PairForm(enabled: Boolean, onPair: (String, String) -> Unit, onProblem: (String) -> Unit) {
+    val context = LocalContext.current
+    val deviceName = rememberTextFieldState(Build.MODEL.orEmpty())
+    val code = rememberTextFieldState()
+    var typing by rememberSaveable { mutableStateOf(false) }
+    var scanning by rememberSaveable { mutableStateOf(false) }
+
+    val askToScan = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        when {
+            granted[Manifest.permission.CAMERA] != true -> {
+                typing = true
+                onProblem("Denote cannot use the camera. Allow it in Android settings, or enter the code instead.")
+            }
+            !mayUseLocalNetwork(context) -> onProblem(LOCAL_NETWORK_NEEDED)
+            else -> scanning = true
+        }
+    }
+    val askToPair = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) onPair(code.text.toString(), deviceName.text.toString()) else onProblem(LOCAL_NETWORK_NEEDED)
+    }
+
+    Text("On your computer, open the Sync panel in Denote and choose Show QR code.")
+    Field("Device name", deviceName)
+    val ready = enabled && deviceName.text.isNotBlank()
+    Button(
+        enabled = ready,
+        modifier = Modifier.fillMaxWidth(),
+        onClick = {
+            askToScan.launch(
+                buildList {
+                    add(Manifest.permission.CAMERA)
+                    if (asksForLocalNetwork) add(Manifest.permission.ACCESS_LOCAL_NETWORK)
+                }.toTypedArray(),
+            )
+        },
+    ) { Text("Scan QR code") }
+    if (typing) {
+        Field("Pairing code", code)
+        OutlinedButton(
+            enabled = ready && isPairingCode(code.text.toString()),
+            modifier = Modifier.fillMaxWidth(),
+            onClick = {
+                if (asksForLocalNetwork && !mayUseLocalNetwork(context)) {
+                    askToPair.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+                } else {
+                    onPair(code.text.toString(), deviceName.text.toString())
+                }
+            },
+        ) { Text("Pair") }
+    } else {
+        TextButton(onClick = { typing = true }) { Text("Enter the code instead") }
+    }
+    if (scanning) {
+        ScanDialog(
+            onCode = {
+                scanning = false
+                onPair(it, deviceName.text.toString())
+            },
+            onClose = { scanning = false },
+        )
+    }
+}
+
+/** Without this permission a paired computer looks unreachable. The user may withdraw it at any time. */
+@Composable
+private fun LocalNetworkCard() {
+    val context = LocalContext.current
+    var allowed by remember { mutableStateOf(mayUseLocalNetwork(context)) }
+    LifecycleResumeEffect(context) {
+        allowed = mayUseLocalNetwork(context)
+        onPauseOrDispose {}
+    }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed = it }
+    if (allowed || !asksForLocalNetwork) return
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(LOCAL_NETWORK_NEEDED, style = MaterialTheme.typography.bodyMedium)
+            OutlinedButton(onClick = { ask.launch(Manifest.permission.ACCESS_LOCAL_NETWORK) }) { Text("Allow") }
+        }
+    }
+}
+
+@Composable
+private fun StorageForm(enabled: Boolean, onSubmit: (SyncSetupRequest) -> Unit) {
     var join by rememberSaveable { mutableStateOf(true) }
     var webdav by rememberSaveable { mutableStateOf(true) }
     val deviceName = rememberTextFieldState(Build.MODEL.orEmpty())
@@ -137,12 +261,6 @@ private fun SetupForm(enabled: Boolean, onSubmit: (SyncSetupRequest) -> Unit) {
     val accessKeyId = rememberTextFieldState()
     val secretAccessKey = rememberTextFieldState()
 
-    Text(
-        "Sync keeps your vaults the same on this phone and your other devices, end-to-end " +
-            "encrypted, through storage you control. Edits made offline sync when the phone is " +
-            "back online.",
-        style = MaterialTheme.typography.bodyMedium,
-    )
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(selected = join, onClick = { join = true }, label = { Text("Join existing") })
         FilterChip(selected = !join, onClick = { join = false }, label = { Text("Start new") })
@@ -229,7 +347,6 @@ private fun UnlockForm(enabled: Boolean, onUnlock: (String, Boolean) -> Unit) {
 
 @Composable
 private fun Connected(status: SyncStatus, busy: Boolean, viewModel: SyncViewModel) {
-    var disconnecting by remember { mutableStateOf(false) }
     val running = status.state == SyncState.RUNNING
 
     Card(Modifier.fillMaxWidth()) {
@@ -245,7 +362,12 @@ private fun Connected(status: SyncStatus, busy: Boolean, viewModel: SyncViewMode
                 },
                 style = MaterialTheme.typography.titleMedium,
             )
-            status.backend?.let { Text(it.label, style = MaterialTheme.typography.bodySmall) }
+            status.backend?.let {
+                Text(
+                    if (it.isPairedComputer) "Paired with ${it.label}" else it.label,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
             status.lastRun?.let {
                 Text(
                     "${it.message} · ${it.finishedAt}",
@@ -274,6 +396,8 @@ private fun Connected(status: SyncStatus, busy: Boolean, viewModel: SyncViewMode
         }
     }
 
+    if (status.backend?.isPairedComputer == true) LocalNetworkCard()
+
     if (status.conflicts.isNotEmpty()) {
         Text("Conflicts", style = MaterialTheme.typography.titleSmall)
         status.conflicts.forEach { conflict -> ConflictCard(conflict, busy, viewModel::resolve) }
@@ -299,7 +423,13 @@ private fun Connected(status: SyncStatus, busy: Boolean, viewModel: SyncViewMode
         }
     }
 
-    TextButton(enabled = !busy, onClick = { disconnecting = true }) {
+    DisconnectButton(enabled = !busy, onDisconnect = viewModel::disconnect)
+}
+
+@Composable
+private fun DisconnectButton(enabled: Boolean, onDisconnect: () -> Unit) {
+    var disconnecting by remember { mutableStateOf(false) }
+    TextButton(enabled = enabled, onClick = { disconnecting = true }) {
         Text("Disconnect sync", color = MaterialTheme.colorScheme.error)
     }
     if (disconnecting) {
@@ -309,7 +439,7 @@ private fun Connected(status: SyncStatus, busy: Boolean, viewModel: SyncViewMode
             confirm = "Disconnect",
             onConfirm = {
                 disconnecting = false
-                viewModel.disconnect()
+                onDisconnect()
             },
             onDismiss = { disconnecting = false },
         )

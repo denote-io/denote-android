@@ -13,7 +13,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 # Pinned to a commit of denote-io/denote. Bump it to pick up engine changes.
-denote-core = { git = "https://github.com/denote-io/denote", rev = "b07dabed06dc7ba8214a516bf51d8a04f7f05d1d" }
+denote-core = { git = "https://github.com/denote-io/denote", rev = "08c5911c0501dae10b612f16f5ae8bccec737c27" }
 jni = "0.22.5"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

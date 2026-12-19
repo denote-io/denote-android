@@ -4,7 +4,8 @@
 A second device (bridge/examples/desktop_peer.rs) shares a vault through a
 local WebDAV server. The phone joins, edits while the server and network are
 down, and the edit must reach the other device after the connection returns,
-with the app closed.
+with the app closed. Then a fresh phone joins a computer that keeps the store
+itself, with a pairing code and no storage server.
 
 Usage: emulator_test.py <apk> <desktop_peer binary> <output dir>
 Needs adb, rclone and an emulator that is safe to change.
@@ -25,6 +26,7 @@ apk, peer, output = sys.argv[1], sys.argv[2], Path(sys.argv[3])
 output.mkdir(parents=True, exist_ok=True)
 store, desktop = output / "store", output / "desktop"
 server = None
+computer = None
 
 
 def run(*command, check=True, timeout=120):
@@ -156,6 +158,7 @@ def test():
 
     step("HTTPS certificates are verified by Android")
     tap("Sync")
+    tap("Set up WebDAV or S3 storage instead")
     fill("Sync passphrase", "synthetic-passphrase")
     fill("WebDAV URL", "https://example.com/denote")
     fill("Username", "tester")
@@ -214,7 +217,57 @@ def test():
     for file in store.rglob("*"):
         if file.is_file():
             assert b"edited offline" not in file.read_bytes(), f"{file} holds plaintext"
+    stop_server()
+
+    test_pairing()
     print("Passed")
+
+
+def pairing_code(directory):
+    """Starts a computer that keeps the store itself. The emulator reaches this machine at 10.0.2.2."""
+    global computer
+    computer = subprocess.Popen([peer, "serve", str(directory)], stdout=subprocess.PIPE, text=True)
+    code = computer.stdout.readline().strip()
+    assert code.startswith("denote-pair:"), f"No pairing code: {code!r}"
+    return re.sub(r"h=[^&]*", "h=10.0.2.2", code)
+
+
+def test_pairing():
+    step("The scanner opens the camera")
+    shell(f"pm clear {PACKAGE}")
+    shell(f"pm grant {PACKAGE} android.permission.CAMERA")
+    launch()
+    locate("No vaults on this phone", seconds=60)
+    tap("Sync")
+    tap("Scan QR code")
+    locate("Camera preview")
+    tap("Close")
+
+    step("The phone joins with a pairing code, without external storage")
+    directory = output / "computer"
+    code = pairing_code(directory)
+    tap("Enter the code instead")
+    fill("Pairing code", code)
+    tap("Pair", scroll=True)
+    locate("Paired with Synthetic desktop", seconds=90)
+    tap("Download to this phone", seconds=90, scroll=True)
+    locate("Stop syncing", seconds=90, scroll=True)
+    tap("Back")
+    tap("Notes")
+    tap("inbox.md")
+    x, y = locate("from the desktop", partial=True)
+
+    step("An edit reaches the computer over the local network")
+    shell(f"input tap {x} {y}")
+    shell("input keycombination 113 123")
+    type_text("edited after pairing")
+    locate("edited after pairing", partial=True)
+    locate("Saved")
+    note = directory / "vaults/Notes/inbox.md"
+    deadline = time.monotonic() + 120
+    while "edited after pairing" not in note.read_text():
+        assert time.monotonic() < deadline, "The edit never arrived"
+        time.sleep(2)
 
 
 try:
@@ -228,3 +281,5 @@ except BaseException:
     raise
 finally:
     stop_server()
+    if computer:
+        computer.kill()

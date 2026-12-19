@@ -50,6 +50,13 @@ class SyncViewModel(
         status
     }
 
+    /** Joins with a pairing code, scanned or typed. */
+    fun pair(code: String, deviceName: String) = change("Pairing") {
+        val status = it.syncPair(code.trim(), deviceName.trim())
+        onConfigured()
+        status
+    }
+
     fun unlock(passphrase: String, remember: Boolean) =
         change("Unlocking sync") { it.syncUnlock(passphrase, remember) }
 
@@ -96,6 +103,8 @@ class SyncViewModel(
         onDisconnected()
         status
     }
+
+    fun showError(message: String) = _state.update { it.copy(error = message) }
 
     fun dismissError() = _state.update { it.copy(error = null) }
 

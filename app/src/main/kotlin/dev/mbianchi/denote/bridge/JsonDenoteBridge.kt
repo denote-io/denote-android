@@ -142,6 +142,12 @@ class JsonDenoteBridge(
         raw("sync.configure", json.encodeToJsonElement(SyncSetupRequest.serializer(), request).jsonObject),
     )
 
+    override suspend fun syncPair(code: String, deviceName: String) =
+        status("sync.pair") {
+            put("code", code)
+            put("deviceName", deviceName)
+        }
+
     override suspend fun syncUnlock(passphrase: String, remember: Boolean) =
         status("sync.unlock") {
             put("passphrase", passphrase)

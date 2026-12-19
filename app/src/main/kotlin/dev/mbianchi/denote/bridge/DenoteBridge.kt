@@ -24,6 +24,9 @@ interface DenoteBridge {
 
     suspend fun syncStatus(): SyncStatus
     suspend fun syncConfigure(request: SyncSetupRequest): SyncStatus
+
+    /** Joins sync with the QR code a computer shows. */
+    suspend fun syncPair(code: String, deviceName: String): SyncStatus
     suspend fun syncUnlock(passphrase: String, remember: Boolean): SyncStatus
     suspend fun syncRun(): SyncStatus
     suspend fun syncCancel()

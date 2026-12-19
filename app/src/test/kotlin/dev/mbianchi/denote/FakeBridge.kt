@@ -123,6 +123,12 @@ class FakeBridge : DenoteBridge {
         return status
     }
 
+    override suspend fun syncPair(code: String, deviceName: String): SyncStatus {
+        record("syncPair:$code:$deviceName")
+        status = status.copy(state = SyncState.IDLE, backend = SyncBackendView("paired-device", "Synthetic computer"))
+        return status
+    }
+
     override suspend fun syncUnlock(passphrase: String, remember: Boolean): SyncStatus {
         record("syncUnlock")
         status = status.copy(state = SyncState.IDLE)

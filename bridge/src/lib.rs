@@ -91,6 +91,13 @@ struct NameArgs {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct PairArgs {
+    code: String,
+    device_name: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct UnlockArgs {
     passphrase: String,
     remember: bool,
@@ -210,6 +217,12 @@ fn run(method: &str, args: &str) -> AppResult<Value> {
         }
         "sync.status" => encode(host.sync_status()?),
         "sync.configure" => encode(host.sync_configure(parse(args)?)?),
+        "sync.pair" => {
+            let mut args: PairArgs = parse(args)?;
+            let status = host.sync_pair(&args.code, &args.device_name);
+            args.code.zeroize();
+            encode(status?)
+        }
         "sync.unlock" => {
             let mut args: UnlockArgs = parse(args)?;
             let status = host.sync_unlock(&args.passphrase, args.remember);
