@@ -69,7 +69,8 @@ fun VaultsScreen(
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { creating = true },
-                icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                // Screen readers only read the icon of this button, not its text.
+                icon = { Icon(Icons.Default.Add, contentDescription = "New vault") },
                 text = { Text("New vault") },
             )
         },
