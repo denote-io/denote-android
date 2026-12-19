@@ -1,0 +1,230 @@
+#!/usr/bin/env python3
+"""Drives the release APK on a running emulator, with synthetic data only.
+
+A second device (bridge/examples/desktop_peer.rs) shares a vault through a
+local WebDAV server. The phone joins, edits while the server and network are
+down, and the edit must reach the other device after the connection returns,
+with the app closed.
+
+Usage: emulator_test.py <apk> <desktop_peer binary> <output dir>
+Needs adb, rclone and an emulator that is safe to change.
+"""
+
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+PACKAGE = "dev.mbianchi.denote"
+PORT = 8333
+URL = f"http://localhost:{PORT}"
+
+apk, peer, output = sys.argv[1], sys.argv[2], Path(sys.argv[3])
+output.mkdir(parents=True, exist_ok=True)
+store, desktop = output / "store", output / "desktop"
+server = None
+
+
+def run(*command, check=True, timeout=120):
+    result = subprocess.run(command, capture_output=True, text=True, timeout=timeout)
+    if check and result.returncode:
+        raise RuntimeError(f"{' '.join(command)} failed:\n{result.stdout}{result.stderr}")
+    return result.stdout
+
+
+def adb(*command, **options):
+    return run("adb", *command, **options)
+
+
+def shell(command, **options):
+    return adb("shell", command, **options)
+
+
+def nodes():
+    """Visible nodes as (label, centre x, centre y)."""
+    shell("uiautomator dump /sdcard/ui.xml", check=False)
+    try:
+        root = ET.fromstring(adb("exec-out", "cat", "/sdcard/ui.xml", check=False))
+    except ET.ParseError:
+        return []
+    found = []
+    for node in root.iter("node"):
+        left, top, right, bottom = map(int, re.findall(r"-?\d+", node.get("bounds", "[0,0][0,0]")))
+        for label in {node.get("text"), node.get("content-desc")} - {"", None}:
+            found.append((label, (left + right) // 2, (top + bottom) // 2))
+    return found
+
+
+def locate(label, seconds=30, scroll=False, partial=False):
+    deadline = time.monotonic() + seconds
+    while True:
+        seen = nodes()
+        for text, x, y in seen:
+            if text == label or (partial and label in text):
+                return x, y
+        if time.monotonic() > deadline:
+            raise AssertionError(f"{label!r} never appeared. On screen: {[text for text, _, _ in seen]}")
+        if scroll:
+            shell("input swipe 540 1400 540 900 300")
+        time.sleep(0.5)
+
+
+def tap(label, **options):
+    x, y = locate(label, **options)
+    shell(f"input tap {x} {y}")
+    time.sleep(0.7)
+
+
+def type_text(text):
+    shell("input text '" + text.replace(" ", "%s") + "'")
+    time.sleep(0.5)
+
+
+def hide_keyboard():
+    if "mInputShown=true" in shell("dumpsys input_method"):
+        shell("input keyevent KEYCODE_BACK")
+        time.sleep(0.7)
+
+
+def fill(label, text):
+    tap(label, scroll=True)
+    type_text(text)
+    hide_keyboard()
+
+
+def launch():
+    shell(f"am start -W -n {PACKAGE}/.MainActivity")
+
+
+def start_server():
+    global server
+    server = subprocess.Popen(
+        ["rclone", "serve", "webdav", str(store), "--addr", f"localhost:{PORT}",
+         "--user", "tester", "--pass", "synthetic"],
+        stderr=(output / "webdav.log").open("a"),
+    )
+    time.sleep(2)
+    if server.poll() is not None:
+        raise RuntimeError("The WebDAV server did not start")
+
+
+def stop_server():
+    if server and server.poll() is None:
+        server.terminate()
+        server.wait(timeout=10)
+
+
+def step(title):
+    print(f"-- {title}", flush=True)
+
+
+def test():
+    step("The other device shares a vault")
+    store.mkdir(exist_ok=True)
+    start_server()
+    assert "from the desktop" in run(peer, "seed", str(desktop), URL)
+
+    step("The app starts")
+    adb("install", "-r", apk)
+    adb("reverse", f"tcp:{PORT}", f"tcp:{PORT}")
+    adb("logcat", "-c")
+    launch()
+    locate("No vaults on this phone", seconds=60)
+
+    step("A note survives a restart")
+    tap("New vault")
+    fill("Name", "Phone")
+    tap("Create")
+    tap("Phone")
+    tap("New note")
+    fill("Name", "Idea")
+    tap("Create")
+    locate("Saved")
+    shell("input tap 540 1000")
+    type_text("typed on the phone")
+    locate("typed on the phone")
+    locate("Saved")
+    shell(f"am force-stop {PACKAGE}")
+    launch()
+    tap("Phone", seconds=60)
+    tap("Idea.md")
+    locate("typed on the phone")
+    tap("Back")
+    tap("Back")
+
+    step("HTTPS certificates are verified by Android")
+    tap("Sync")
+    fill("Sync passphrase", "synthetic-passphrase")
+    fill("WebDAV URL", "https://example.com/denote")
+    fill("Username", "tester")
+    fill("Password", "synthetic")
+    adb("logcat", "-c")
+    tap("Join sync", scroll=True)
+    failure = ""
+    deadline = time.monotonic() + 60
+    while "Setting up sync failed" not in failure:
+        assert time.monotonic() < deadline, "example.com was accepted as a sync store"
+        time.sleep(1)
+        failure = adb("logcat", "-d", "-s", "Denote")
+    print(failure)
+    for problem in ("unexpectedly", "certificate", "Unable to reach", "connect"):
+        assert problem not in failure, f"HTTPS did not work: {problem!r}"
+
+    step("The phone joins and downloads the shared vault")
+    shell("input swipe 540 900 540 1400 300")
+    tap("https://example.com/denote")
+    shell("input keycombination 113 29")
+    shell("input keyevent KEYCODE_DEL")
+    type_text(URL)
+    hide_keyboard()
+    tap("Join sync", scroll=True)
+    tap("Sync now", seconds=90)
+    tap("Download to this phone", seconds=90, scroll=True)
+    locate("Stop syncing", seconds=90, scroll=True)
+    tap("Back")
+    tap("Notes")
+    tap("inbox.md")
+    x, y = locate("from the desktop", partial=True)
+
+    step("Offline: edit, then close the app")
+    stop_server()
+    shell("svc wifi disable; svc data disable")
+    shell(f"input tap {x} {y}")
+    shell("input keycombination 113 123")
+    type_text("edited offline")
+    locate("edited offline", partial=True)
+    locate("Saved")
+    shell("input keyevent KEYCODE_HOME")
+    time.sleep(3)
+    shell(f"am kill {PACKAGE}")
+    assert not shell(f"pidof {PACKAGE}", check=False).strip(), "The app is still running"
+
+    step("Back online: the edit reaches the other device")
+    start_server()
+    assert "edited offline" not in run(peer, "sync", str(desktop), URL)
+    shell("svc wifi enable; svc data enable")
+    deadline = time.monotonic() + 300
+    while "edited offline" not in run(peer, "sync", str(desktop), URL):
+        assert time.monotonic() < deadline, "The offline edit never arrived"
+        time.sleep(5)
+
+    step("The store holds no plaintext")
+    for file in store.rglob("*"):
+        if file.is_file():
+            assert b"edited offline" not in file.read_bytes(), f"{file} holds plaintext"
+    print("Passed")
+
+
+try:
+    test()
+except BaseException:
+    (output / "logcat.txt").write_text(adb("logcat", "-d", check=False))
+    (output / "screen.xml").write_text(adb("exec-out", "cat", "/sdcard/ui.xml", check=False))
+    (output / "screen.png").write_bytes(
+        subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout
+    )
+    raise
+finally:
+    stop_server()

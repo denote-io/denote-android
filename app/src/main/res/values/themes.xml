@@ -1,0 +1,3 @@
+<resources>
+    <style name="Theme.Denote" parent="android:Theme.Material.NoActionBar" />
+</resources>
