@@ -12,7 +12,7 @@ val rustAbis = listOf("arm64-v8a", "x86_64")
 val rustLibraries = layout.buildDirectory.dir("rustJniLibs")
 
 // Every merge to main with a new version here publishes a GitHub release.
-val appVersion = "0.1.0"
+val appVersion = "0.1.1"
 
 // Only the emulator test sets these: a build with another version, updating from a local server.
 val builtVersion = providers.environmentVariable("DENOTE_TEST_VERSION").orNull ?: appVersion
