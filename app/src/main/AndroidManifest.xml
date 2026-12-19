@@ -24,8 +24,7 @@
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Denote"
-        android:usesCleartextTraffic="${cleartextTraffic}">
+        android:theme="@style/Theme.Denote">
         <activity
             android:name=".MainActivity"
             android:exported="true"

@@ -45,7 +45,6 @@ android {
             "UPDATE_DOWNLOADS",
             "\"${testUpdateServer?.plus("/") ?: "https://github.com/$updateRepository/releases/download/"}\"",
         )
-        manifestPlaceholders["cleartextTraffic"] = testUpdateServer != null
         // Spelled out so lint can see the x86_64 slice; keep in step with rustAbis.
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
@@ -86,6 +85,7 @@ android {
     }
 
     sourceSets["main"].jniLibs.directories.add(rustLibraries.get().asFile.path)
+    if (testUpdateServer != null) sourceSets["main"].res.directories.add("src/updateTest/res")
 }
 
 // Builds the JNI bridge (bridge/, which wraps denote-core) for every packaged ABI.

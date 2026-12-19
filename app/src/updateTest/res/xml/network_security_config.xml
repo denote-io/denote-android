@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only in builds with DENOTE_TEST_UPDATE_SERVER. Replaces the one from rustls-platform-verifier. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>
