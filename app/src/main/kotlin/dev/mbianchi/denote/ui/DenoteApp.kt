@@ -1,6 +1,8 @@
 package dev.mbianchi.denote.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -39,7 +41,11 @@ fun DenoteApp(container: AppContainer) {
 
     NavHost(navController = navigation, startDestination = VaultsRoute) {
         composable<VaultsRoute> {
+            val update by container.updater.state.collectAsStateWithLifecycle()
             VaultsScreen(
+                updateCard = { UpdateCard(update, container.updater::allowed, container::installUpdate) },
+                updateError = update.error,
+                onUpdateErrorShown = container.updater::dismissError,
                 viewModel = viewModel(factory = viewModelFactory { initializer { VaultsViewModel(bridge) } }),
                 onOpenVault = { navigation.navigate(BrowserRoute(it.path, it.name)) },
                 onOpenSync = { navigation.navigate(SyncRoute) },

@@ -59,6 +59,23 @@ should leave the phone only through sync.
 the process. The text of the code goes to `sync.pair`, and the core does the
 rest: it checks the code, connects, pins the certificate and stores the key.
 
+## Updates
+
+`update/` replaces the app store, because releases live only on GitHub:
+
+- `Updater` asks GitHub's public API for the latest release when the app opens
+  and once a day. The request carries nothing about the user or the vaults.
+- An update is offered only when its version is higher and GitHub reports a
+  SHA-256 for its single APK. The download goes straight into an Android install
+  session and is committed only when size and SHA-256 match. Android itself
+  refuses an APK signed with another key.
+- The user allows Denote once under Android's **Install unknown apps**. On
+  Android 12 and newer, updates then install without asking, only while the app is
+  not visible and never over a metered network. Withdrawing the permission turns
+  that off. On Android 11, or when Android insists on a confirmation, the vault
+  list offers the update and the user confirms it.
+- Debug builds do not look for updates, because their signature differs.
+
 ## Secrets
 
 The desktop app keeps sync secrets in the OS keychain. On Android the bridge

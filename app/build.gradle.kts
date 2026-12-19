@@ -14,6 +14,11 @@ val rustLibraries = layout.buildDirectory.dir("rustJniLibs")
 // Every merge to main with a new version here publishes a GitHub release.
 val appVersion = "0.1.0"
 
+// Only the emulator test sets these: a build with another version, updating from a local server.
+val builtVersion = providers.environmentVariable("DENOTE_TEST_VERSION").orNull ?: appVersion
+val testUpdateServer = providers.environmentVariable("DENOTE_TEST_UPDATE_SERVER").orNull
+val updateRepository = "denote-io/denote-android"
+
 // The release key comes from the environment; without it the release APK is unsigned.
 val releaseKeystore = providers.environmentVariable("DENOTE_KEYSTORE_FILE").orNull
 
@@ -28,8 +33,19 @@ android {
         applicationId = "dev.mbianchi.denote"
         minSdk = minimumSdk
         targetSdk = 37
-        versionCode = appVersion.split(".").fold(0) { code, part -> code * 1000 + part.toInt() }
-        versionName = appVersion
+        versionCode = builtVersion.split(".").fold(0) { code, part -> code * 1000 + part.toInt() }
+        versionName = builtVersion
+        buildConfigField(
+            "String",
+            "UPDATE_FEED",
+            "\"${testUpdateServer?.plus("/latest.json") ?: "https://api.github.com/repos/$updateRepository/releases/latest"}\"",
+        )
+        buildConfigField(
+            "String",
+            "UPDATE_DOWNLOADS",
+            "\"${testUpdateServer?.plus("/") ?: "https://github.com/$updateRepository/releases/download/"}\"",
+        )
+        manifestPlaceholders["cleartextTraffic"] = testUpdateServer != null
         // Spelled out so lint can see the x86_64 slice; keep in step with rustAbis.
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
@@ -107,6 +123,7 @@ dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.process)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.navigation.compose)

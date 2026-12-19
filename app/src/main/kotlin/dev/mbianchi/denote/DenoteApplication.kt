@@ -11,5 +11,6 @@ class DenoteApplication : Application() {
         super.onCreate()
         container = AppContainer(this)
         container.syncScheduler.keepPeriodic()
+        container.keepUpdated()
     }
 }
