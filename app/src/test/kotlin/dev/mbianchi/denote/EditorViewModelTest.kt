@@ -24,13 +24,40 @@ class EditorViewModelTest {
 
     private fun editor() = EditorViewModel({ bridge }, "/vaults/Demo", "Ideas.md", onSaved = { saves++ })
 
+    private fun EditorViewModel.type(content: String) = edit(content, state.value.loads)
+
+    @Test
+    fun theEmptyFieldDoesNotOverwriteANoteThatLoadedFirst() = runTest(main.dispatcher) {
+        val editor = editor()
+        editor.load()
+        advanceUntilIdle()
+
+        editor.edit("", load = 0)
+        editor.flush()
+        advanceUntilIdle()
+
+        assertEquals("first draft", editor.state.value.content)
+        assertEquals("first draft", bridge.files["Ideas.md"])
+        assertEquals(0, saves)
+    }
+
+    @Test
+    fun nothingIsWrittenBeforeTheNoteWasRead() = runTest(main.dispatcher) {
+        val editor = editor()
+        editor.edit("text restored by Android", load = 0)
+        editor.flush()
+        advanceUntilIdle()
+
+        assertEquals("first draft", bridge.files["Ideas.md"])
+    }
+
     @Test
     fun autosavesAfterTypingPauses() = runTest(main.dispatcher) {
         val editor = editor()
         editor.load()
         advanceUntilIdle()
 
-        editor.edit("first draft, edited")
+        editor.type("first draft, edited")
         advanceTimeBy(500)
         assertEquals("first draft", bridge.files["Ideas.md"])
         assertTrue(editor.state.value.dirty)
@@ -47,9 +74,9 @@ class EditorViewModelTest {
         editor.load()
         advanceUntilIdle()
 
-        editor.edit("a")
+        editor.type("a")
         advanceTimeBy(700)
-        editor.edit("ab")
+        editor.type("ab")
         advanceTimeBy(700)
         assertEquals("first draft", bridge.files["Ideas.md"])
 
@@ -64,7 +91,7 @@ class EditorViewModelTest {
         editor.load()
         advanceUntilIdle()
 
-        editor.edit("leaving now")
+        editor.type("leaving now")
         editor.flush()
         main.dispatcher.scheduler.runCurrent()
 
@@ -77,7 +104,7 @@ class EditorViewModelTest {
         editor.load()
         advanceUntilIdle()
 
-        editor.edit("my phone text")
+        editor.type("my phone text")
         bridge.syncWrites("Ideas.md", "laptop text")
         advanceUntilIdle()
 
@@ -132,7 +159,7 @@ class EditorViewModelTest {
         advanceUntilIdle()
         editor.reloadIfSyncApplied()
 
-        editor.edit("my phone text")
+        editor.type("my phone text")
         bridge.syncWrites("Other.md", "unrelated")
         editor.reloadIfSyncApplied()
 
@@ -146,7 +173,7 @@ class EditorViewModelTest {
         advanceUntilIdle()
 
         bridge.failNext = BridgeException("io", "The disk is full")
-        editor.edit("unsaved text")
+        editor.type("unsaved text")
         advanceUntilIdle()
 
         assertEquals("The disk is full", editor.state.value.error)
@@ -168,7 +195,7 @@ class EditorViewModelTest {
         val editor = editor()
         editor.load()
         advanceUntilIdle()
-        editor.edit("my phone text")
+        editor.type("my phone text")
         bridge.syncWrites("Ideas.md", "laptop text")
         advanceUntilIdle()
         return editor

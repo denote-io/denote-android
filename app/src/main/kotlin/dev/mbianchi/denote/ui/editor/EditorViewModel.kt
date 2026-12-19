@@ -62,8 +62,13 @@ class EditorViewModel(
         }
     }
 
-    fun edit(content: String) {
-        if (content == _state.value.content) return
+    /**
+     * Takes the text field's [content]. [load] is the [EditorState.loads] the field was last filled
+     * from: text from before the current load, such as the still empty field, is not an edit.
+     */
+    fun edit(content: String, load: Int) {
+        val current = _state.value
+        if (current.loads == 0 || load != current.loads || content == current.content) return
         _state.update { it.copy(content = content, dirty = true) }
         autosave?.cancel()
         if (_state.value.conflict) return
