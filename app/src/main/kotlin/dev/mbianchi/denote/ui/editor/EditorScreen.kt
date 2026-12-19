@@ -1,8 +1,8 @@
 package dev.mbianchi.denote.ui.editor
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -31,6 +31,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -71,6 +73,7 @@ fun EditorScreen(viewModel: EditorViewModel, path: String, onBack: () -> Unit) {
     MessageEffect(state.error, snackbar, viewModel::dismissError)
 
     val field = rememberTextFieldState()
+    val focus = remember { FocusRequester() }
     // Text loaded from disk replaces the field; typing flows back to the view model.
     LaunchedEffect(state.loads) {
         if (field.text.toString() != state.content) {
@@ -127,21 +130,30 @@ fun EditorScreen(viewModel: EditorViewModel, path: String, onBack: () -> Unit) {
         val body = Modifier
             .fillMaxSize()
             .padding(padding)
+            .consumeWindowInsets(padding)
             .imePadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 12.dp)
+        val margins = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
         when {
             state.loading -> LoadingBox(Modifier.padding(padding))
-            state.preview -> Markdown(content = state.content, modifier = body)
-            else -> BasicTextField(
-                state = field,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(
-                    color = MaterialTheme.colorScheme.onSurface,
-                ),
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                modifier = body.fillMaxWidth(),
+            state.preview -> Markdown(
+                content = state.content,
+                modifier = body.verticalScroll(rememberScrollState()).then(margins),
             )
+            else -> {
+                // The field fills the screen, so a tap anywhere starts typing.
+                BasicTextField(
+                    state = field,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(
+                        color = MaterialTheme.colorScheme.onSurface,
+                    ),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Sentences,
+                    ),
+                    modifier = body.focusRequester(focus).then(margins),
+                )
+                LaunchedEffect(Unit) { if (state.content.isEmpty()) focus.requestFocus() }
+            }
         }
     }
 
