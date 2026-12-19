@@ -20,7 +20,7 @@ The app is not on Google Play, so it updates itself. When a new version is out,
 the vault list offers it. Tap **Update** and allow Denote to install apps once;
 on Android 12 and newer, later updates then install by themselves while you are
 not using the app. Your vaults stay. Version 0.1.0 has no updater yet: install
-the next version by hand, over the old one.
+0.1.1 or newer by hand, over the old one.
 
 ## What it does
 
