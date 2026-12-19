@@ -26,21 +26,22 @@ Google Play.
 - **Notes.** Browse folders, create, rename and trash notes, edit Markdown
   with autosave, preview it, search a vault, and add a line to today's daily
   note in two taps.
-- **Sync without Git.** The phone joins the same sync store as Denote on your
-  computer, over WebDAV or S3-compatible storage that you control. Everything
-  is encrypted on the device before upload.
+- **Sync by scanning a QR code.** Show the code in Denote's Sync panel on your
+  computer, scan it, and the phone syncs with the computer over your local
+  network. No account, server, storage or passphrase to set up. WebDAV and
+  S3-compatible storage that you control work too. Everything is encrypted on
+  the device before it is sent.
 - **Offline first.** Notes live on the phone. Edits made offline are sent the
   next time Android reports a connection, even if the app is closed.
 
 ## What it does not do yet
 
 - No plugins. The desktop plugin runtime is not on mobile.
-- No Git or folder sync backends: those stay on the desktop. Google Drive is
-  not offered on Android yet either.
+- No Git or Google Drive sync storage: those stay on the desktop.
 - Encrypted vaults (vault-level encryption, separate from sync encryption)
   are listed but cannot be opened.
-- No Tailscale Serve pairing to a desktop vault. That is the second mode in
-  the issue and needs a desktop bridge that does not exist yet.
+- The phone syncs with a paired computer only while both are on the same local
+  or overlay network (such as Tailscale) and Denote is open on the computer.
 - Images and other non-text files sync, but there is no viewer for them.
 
 ## How it is built

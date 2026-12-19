@@ -17,7 +17,7 @@ use denote_core::{
         engine::VaultLock,
         plugin_data::PluginDataSource,
         service::{SecretStore, SyncEnvironment, SyncService},
-        status::{SyncAppliedEvent, SyncStatusView},
+        status::{PairingCodeView, SyncAppliedEvent, SyncStatusView},
     },
 };
 use serde::Serialize;
@@ -145,6 +145,16 @@ impl Host {
 
     pub fn sync_configure(&self, request: SyncSetupRequest) -> AppResult<SyncStatusView> {
         self.service.configure(SYNC_OWNER, request)
+    }
+
+    /// Joins sync with the QR code a computer shows.
+    pub fn sync_pair(&self, code: &str, device_name: &str) -> AppResult<SyncStatusView> {
+        self.service.join_with_code(SYNC_OWNER, code, device_name)
+    }
+
+    /// The computer's side of pairing. Only tests use it: the app does not host.
+    pub fn sync_start_pairing(&self) -> AppResult<PairingCodeView> {
+        self.service.start_pairing(SYNC_OWNER)
     }
 
     pub fn sync_unlock(&self, passphrase: &str, remember: bool) -> AppResult<SyncStatusView> {

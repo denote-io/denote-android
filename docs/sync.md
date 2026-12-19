@@ -5,12 +5,36 @@ Read the desktop's [sync documentation](https://github.com/denote-io/denote/blob
 for the format, the threat model and conflict rules. This page covers what
 is specific to Android.
 
-## Set it up
+## Set it up with a QR code
+
+1. On your computer, enable the **Whole-app sync** plugin, open the **Sync** panel,
+   and create sync storage. **This computer (no external storage)** needs no
+   account, server or passphrase.
+2. Connect the phone to the same network as the computer.
+3. Under **Add a phone** on the computer, choose **Show QR code**.
+4. On the phone, open **Sync**, tap **Scan QR code**, and point the camera at the
+   screen. Android asks to allow the camera and, from Android 17, the local
+   network. Without a camera, tap **Enter the code instead**.
+5. After the first sync, the vaults your computer shares appear under **Vaults**.
+   Tap **Download to this phone** for the ones you want.
+
+A code adds one phone and expires after 5 minutes. It carries the fingerprint of
+the computer's certificate, so the phone talks only to the computer that showed
+it. The computer can end the phone's access with **Remove** in its device list.
+The [pairing protocol](https://github.com/denote-io/denote/blob/main/docs/sync.md#local-sync-and-pairing)
+is documented with the desktop app.
+
+With computer or folder storage the phone syncs through the computer, over the
+local network or an overlay network such as Tailscale, while Denote is open and
+unlocked there. With WebDAV or S3-compatible storage the code hands the phone the
+storage settings, and it then syncs without the computer.
+
+## Set it up by hand
 
 1. On your computer, set up sync in Denote with a WebDAV or S3-compatible
    backend and note the passphrase.
-2. On the phone, open **Sync**, choose **Join existing**, and enter the same
-   backend details and passphrase.
+2. On the phone, open **Sync**, tap **Set up WebDAV or S3 storage instead**, choose
+   **Join existing**, and enter the same backend details and passphrase.
 3. After the first sync, the vaults your other devices share appear under
    **Vaults** on the Sync screen. Tap **Download to this phone** for the ones
    you want.
@@ -20,30 +44,30 @@ it from the desktop.
 
 ## Backends
 
-| Backend | Android |
+| Storage on the computer | Android |
 | --- | --- |
+| This computer | Yes, by QR code |
+| Folder | Yes, by QR code, through the computer |
 | WebDAV | Yes |
 | S3-compatible | Yes |
 | Google Drive | Not yet (needs a sign-in flow in the app) |
-| Folder | No (desktop only) |
 | Git | No (desktop only, needs the Git plugin) |
-
-A phone and a computer can only sync through a backend both support, so use
-WebDAV or S3 for a store the phone joins.
 
 ## Offline edits
 
 Notes are files on the phone, so reading and editing never need a
 connection. Sync runs:
 
-- right after a local change (WorkManager one-time work, requires a
-  connection, exponential backoff),
+- right after a local change (WorkManager one-time work, requires a network,
+  exponential backoff),
 - every 15 minutes in the background (WorkManager periodic work, requires a
-  connection),
+  network),
 - on the core's own timer while the app is open,
 - when you tap **Sync now**.
 
-Work that requires a connection waits until Android reports one. That is
+Work that requires a network waits until Android reports one, also one without
+internet, since a paired computer may be on it. When that computer is off or
+elsewhere, the periodic sync looks for it again. That is
 what delivers edits made offline: you do not need to open the app again.
 Android decides the exact moment, and battery saver or a force-stop can
 delay it.
@@ -59,7 +83,7 @@ change arrives for the note you are typing in, the editor asks right away.
 
 ## What is encrypted
 
-Everything uploaded is encrypted on the phone with keys derived from your
-sync passphrase. The storage provider sees opaque objects, not file names
+Everything sent is encrypted on the phone with the keys of the sync store,
+protected by your sync passphrase or received while pairing. A storage provider sees opaque objects, not file names
 or content. Files on the phone itself are plain Markdown inside the app's
 private storage, protected by Android's file-based encryption.

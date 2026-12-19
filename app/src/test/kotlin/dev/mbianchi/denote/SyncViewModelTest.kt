@@ -51,6 +51,28 @@ class SyncViewModelTest {
     }
 
     @Test
+    fun pairingSchedulesBackgroundSync() = runTest(main.dispatcher) {
+        val sync = sync()
+        sync.pair(" denote-pair:1?synthetic\n", "Test phone ")
+        advanceUntilIdle()
+
+        assertEquals(listOf("syncPair:denote-pair:1?synthetic:Test phone"), bridge.calls)
+        assertTrue(sync.state.value.status?.backend?.isPairedComputer == true)
+        assertEquals(1, scheduled)
+    }
+
+    @Test
+    fun aRefusedCodeShowsTheErrorAndSchedulesNothing() = runTest(main.dispatcher) {
+        val sync = sync()
+        bridge.failNext = BridgeException("state", "This QR code was already used or has expired.")
+        sync.pair("denote-pair:1?synthetic", "Test phone")
+        advanceUntilIdle()
+
+        assertEquals("This QR code was already used or has expired.", sync.state.value.error)
+        assertEquals(0, scheduled)
+    }
+
+    @Test
     fun aFailedSetupShowsTheErrorAndSchedulesNothing() = runTest(main.dispatcher) {
         val sync = sync()
         bridge.failNext = BridgeException("auth", "The passphrase does not match this sync store")

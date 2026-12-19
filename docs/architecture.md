@@ -52,6 +52,13 @@ Everything is in the app's private storage (`filesDir`):
 Backups and device transfer are turned off in the manifest: vault content
 should leave the phone only through sync.
 
+## Pairing scanner
+
+`ScanScreen.kt` shows the camera with CameraX and reads frames with ZXing
+(`PairingQr.kt`), so it works without Google Play services and no image leaves
+the process. The text of the code goes to `sync.pair`, and the core does the
+rest: it checks the code, connects, pins the certificate and stores the key.
+
 ## Secrets
 
 The desktop app keeps sync secrets in the OS keychain. On Android the bridge

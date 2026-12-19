@@ -93,6 +93,8 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
+          # The runner's defaults, with a camera for the QR scanner.
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated
           script: python3 scripts/emulator_test.py app/build/outputs/apk/release/app-release.apk bridge/target/debug/examples/desktop_peer "$RUNNER_TEMP/emulator"
 
       - name: Upload failure evidence

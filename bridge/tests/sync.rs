@@ -158,6 +158,73 @@ fn a_phone_joins_a_store_and_edits_round_trip_including_offline_ones() {
     }
 }
 
+#[test]
+fn a_phone_joins_by_qr_code_without_external_storage() {
+    let desktop = device();
+    let phone = device();
+    let vault = desktop.host.vaults.create("Notes").unwrap();
+    desktop
+        .host
+        .vaults
+        .create_note(&vault.path, "inbox.md", "from the desktop\n")
+        .unwrap();
+    let request = json!({
+        "mode": "create",
+        "deviceName": "Synthetic desktop",
+        "passphrase": "",
+        "rememberPassphrase": true,
+        "backend": { "kind": "this-device" },
+    });
+    desktop
+        .host
+        .sync_configure(serde_json::from_value(request).unwrap())
+        .unwrap();
+    let enroll = json!({ "action": "enroll", "scopeId": vault.scope_id });
+    desktop
+        .host
+        .sync_map_vault(serde_json::from_value(enroll).unwrap())
+        .unwrap();
+    run(&desktop);
+
+    let code = on_loopback(&desktop.host.sync_start_pairing().unwrap().code);
+    let joined = phone.host.sync_pair(&code, "Synthetic phone").unwrap();
+    let joined = serde_json::to_value(joined).unwrap();
+    assert_eq!(joined["backend"]["kind"], "paired-device", "{joined}");
+    assert_eq!(joined["backend"]["label"], "Synthetic desktop", "{joined}");
+    assert!(
+        device().host.sync_pair(&code, "Another phone").is_err(),
+        "a code works once"
+    );
+
+    let status = run(&phone);
+    let sync_id = status["vaults"][0]["syncId"].as_str().unwrap();
+    phone.host.sync_download_vault(sync_id, "Notes").unwrap();
+    run(&phone);
+    let on_phone = phone.host.vaults.list().unwrap().remove(0).path;
+    let opened = phone.host.vaults.read(&on_phone, "inbox.md").unwrap();
+    assert_eq!(opened.content, "from the desktop\n");
+
+    let edited = "from the desktop\nedited on the phone\n";
+    phone
+        .host
+        .vaults
+        .write(&on_phone, "inbox.md", edited, Some(&opened.revision))
+        .unwrap();
+    run(&phone);
+    run(&desktop);
+    assert_eq!(
+        fs::read_to_string(Path::new(&vault.path).join("inbox.md")).unwrap(),
+        edited
+    );
+}
+
+/// The same code with this machine's loopback address, so no firewall matters.
+fn on_loopback(code: &str) -> String {
+    let (start, rest) = code.split_once("h=").unwrap();
+    let (_, end) = rest.split_once('&').unwrap();
+    format!("{start}h=127.0.0.1&{end}")
+}
+
 fn walk(root: &Path) -> Vec<std::path::PathBuf> {
     let mut files = Vec::new();
     let mut pending = vec![root.to_path_buf()];

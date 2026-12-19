@@ -68,7 +68,10 @@ data class SyncOptions(
 )
 
 @Serializable
-data class SyncBackendView(val kind: String, val label: String)
+data class SyncBackendView(val kind: String, val label: String) {
+    /** The store is on a computer reached over the local network. */
+    val isPairedComputer: Boolean get() = kind == "paired-device"
+}
 
 @Serializable
 data class SyncProgress(val phase: String, val done: Int, val total: Int)
