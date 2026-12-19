@@ -1,6 +1,7 @@
 package dev.mbianchi.denote.ui.vaults
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -42,6 +43,9 @@ import dev.mbianchi.denote.ui.TextPromptDialog
 @Composable
 fun VaultsScreen(
     viewModel: VaultsViewModel,
+    updateCard: @Composable () -> Unit,
+    updateError: String?,
+    onUpdateErrorShown: () -> Unit,
     onOpenVault: (VaultInfo) -> Unit,
     onOpenSync: () -> Unit,
 ) {
@@ -54,6 +58,7 @@ fun VaultsScreen(
         onPauseOrDispose {}
     }
     MessageEffect(state.error, snackbar, viewModel::dismissError)
+    MessageEffect(updateError, snackbar, onUpdateErrorShown)
 
     Scaffold(
         topBar = {
@@ -76,32 +81,34 @@ fun VaultsScreen(
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        when {
-            state.loading -> LoadingBox(Modifier.padding(padding))
-            state.vaults.isEmpty() -> EmptyState(
-                title = "No vaults on this phone",
-                hint = "Create a vault, or open Sync to download the ones on your other devices.",
-                modifier = Modifier.padding(padding),
-            )
-            else -> LazyColumn(Modifier.fillMaxSize().padding(padding)) {
-                item { SyncSummary(state.sync, onOpenSync) }
-                items(state.vaults, key = { it.path }) { vault ->
-                    ListItem(
-                        supportingContent = if (vault.encrypted) {
-                            { Text("Encrypted. Not readable on Android yet.") }
-                        } else {
-                            null
-                        },
-                        leadingContent = {
-                            if (vault.encrypted) {
-                                Icon(Icons.Default.Lock, contentDescription = null)
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            updateCard()
+            when {
+                state.loading -> LoadingBox()
+                state.vaults.isEmpty() -> EmptyState(
+                    title = "No vaults on this phone",
+                    hint = "Create a vault, or open Sync to download the ones on your other devices.",
+                )
+                else -> LazyColumn(Modifier.fillMaxSize()) {
+                    item { SyncSummary(state.sync, onOpenSync) }
+                    items(state.vaults, key = { it.path }) { vault ->
+                        ListItem(
+                            supportingContent = if (vault.encrypted) {
+                                { Text("Encrypted. Not readable on Android yet.") }
                             } else {
-                                Icon(painterResource(R.drawable.ic_folder), contentDescription = null)
-                            }
-                        },
-                        modifier = Modifier.clickable(enabled = !vault.encrypted) { onOpenVault(vault) },
-                    ) { Text(vault.name) }
-                    HorizontalDivider()
+                                null
+                            },
+                            leadingContent = {
+                                if (vault.encrypted) {
+                                    Icon(Icons.Default.Lock, contentDescription = null)
+                                } else {
+                                    Icon(painterResource(R.drawable.ic_folder), contentDescription = null)
+                                }
+                            },
+                            modifier = Modifier.clickable(enabled = !vault.encrypted) { onOpenVault(vault) },
+                        ) { Text(vault.name) }
+                        HorizontalDivider()
+                    }
                 }
             }
         }

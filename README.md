@@ -16,8 +16,11 @@ This is early work for [denote-io/denote#194](https://github.com/denote-io/denot
    and download the `.apk` file.
 2. Open it. Android asks once to allow installs from your browser.
 
-Updates install over the old version and keep your vaults. The app is not on
-Google Play.
+The app is not on Google Play, so it updates itself. When a new version is out,
+the vault list offers it. Tap **Update** and allow Denote to install apps once;
+on Android 12 and newer, later updates then install by themselves while you are
+not using the app. Your vaults stay. Version 0.1.0 has no updater yet: install
+the next version by hand, over the old one.
 
 ## What it does
 

@@ -80,13 +80,16 @@ Adding a bridge method:
 CI installs the release APK on an emulator and runs `scripts/emulator_test.py`.
 A second device shares a vault over a local WebDAV server; the phone joins,
 edits it offline, and the edit must reach the other device after the app is
-closed and the connection returns. It also checks that HTTPS works.
+closed and the connection returns. It also checks that HTTPS works, pairs with a
+computer, and lets the app update itself to a second build. Two variables exist
+only for that: `DENOTE_TEST_VERSION` and `DENOTE_TEST_UPDATE_SERVER`.
 
 ## Releases
 
 A merge to `main` publishes a GitHub release with a signed APK when
 `appVersion` in `app/build.gradle.kts` has no `v<version>` tag yet. To release,
-raise `appVersion` in a pull request.
+raise `appVersion` in a pull request. Installed apps find the release by themselves.
+It must hold exactly one `.apk`.
 
 The signing key is in the `ANDROID_KEYSTORE_BASE64` and
 `ANDROID_KEYSTORE_PASSWORD` repository secrets. A maintainer creates it once:
@@ -108,8 +111,8 @@ running Android 11 or newer:
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Logs use the tags `Denote` and `DenoteSync`:
+Logs use the tags `Denote`, `DenoteSync`, `DenoteScan` and `DenoteUpdate`:
 
 ```bash
-adb logcat -s Denote DenoteSync
+adb logcat -s Denote DenoteSync DenoteScan DenoteUpdate
 ```

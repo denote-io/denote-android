@@ -5,15 +5,23 @@ A second device (bridge/examples/desktop_peer.rs) shares a vault through a
 local WebDAV server. The phone joins, edits while the server and network are
 down, and the edit must reach the other device after the connection returns,
 with the app closed. Then a fresh phone joins a computer that keeps the store
-itself, with a pairing code and no storage server.
+itself, with a pairing code and no storage server. Last, the app updates
+itself to a newer build while nobody is using it.
 
-Usage: emulator_test.py <apk> <desktop_peer binary> <output dir>
+Usage: emulator_test.py <apk> <newer apk> <desktop_peer binary> <output dir>
+Both APKs need the same key and DENOTE_TEST_UPDATE_SERVER=http://localhost:8334;
+the newer one is built with DENOTE_TEST_VERSION=9.9.9.
 Needs adb, rclone and an emulator that is safe to change.
 """
 
+import functools
+import hashlib
+import http.server
+import json
 import re
 import subprocess
 import sys
+import threading
 import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -22,7 +30,10 @@ PACKAGE = "dev.mbianchi.denote"
 PORT = 8333
 URL = f"http://localhost:{PORT}"
 
-apk, peer, output = sys.argv[1], sys.argv[2], Path(sys.argv[3])
+UPDATE_PORT = 8334
+UPDATE_VERSION = "9.9.9"
+
+apk, newer_apk, peer, output = sys.argv[1], Path(sys.argv[2]), sys.argv[3], Path(sys.argv[4])
 output.mkdir(parents=True, exist_ok=True)
 store, desktop = output / "store", output / "desktop"
 server = None
@@ -220,6 +231,7 @@ def test():
     stop_server()
 
     test_pairing()
+    test_update()
     print("Passed")
 
 
@@ -268,6 +280,56 @@ def test_pairing():
     while "edited after pairing" not in note.read_text():
         assert time.monotonic() < deadline, "The edit never arrived"
         time.sleep(2)
+
+
+def installed_version():
+    return re.search(r"versionName=(\S+)", shell(f"dumpsys package {PACKAGE}")).group(1)
+
+
+def serve_update():
+    folder = output / "update"
+    folder.mkdir()
+    content = newer_apk.read_bytes()
+    (folder / "denote.apk").write_bytes(content)
+    (folder / "latest.json").write_text(json.dumps({
+        "tag_name": f"v{UPDATE_VERSION}",
+        "assets": [{
+            "name": "denote.apk",
+            "size": len(content),
+            "digest": f"sha256:{hashlib.sha256(content).hexdigest()}",
+            "browser_download_url": f"http://localhost:{UPDATE_PORT}/denote.apk",
+        }],
+    }))
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(folder))
+    updates = http.server.ThreadingHTTPServer(("localhost", UPDATE_PORT), handler)
+    threading.Thread(target=updates.serve_forever, daemon=True).start()
+    adb("reverse", f"tcp:{UPDATE_PORT}", f"tcp:{UPDATE_PORT}")
+
+
+def test_update():
+    step("The app offers a new version")
+    assert installed_version() != UPDATE_VERSION
+    serve_update()
+    shell(f"am force-stop {PACKAGE}")
+    launch()
+    locate(f"Denote {UPDATE_VERSION} is available", seconds=60)
+    locate("Update")
+
+    step("Once allowed, it installs by itself after the user leaves")
+    shell(f"appops set {PACKAGE} REQUEST_INSTALL_PACKAGES allow")
+    launch()
+    locate(f"Denote {UPDATE_VERSION} is available", seconds=60)
+    shell("input keyevent KEYCODE_HOME")
+    deadline = time.monotonic() + 300
+    while installed_version() != UPDATE_VERSION:
+        assert time.monotonic() < deadline, "The update was never installed"
+        time.sleep(5)
+
+    step("The vaults are still there")
+    launch()
+    tap("Notes", seconds=60)
+    tap("inbox.md")
+    locate("edited after pairing", partial=True)
 
 
 try:

@@ -28,7 +28,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -73,6 +75,7 @@ fun EditorScreen(viewModel: EditorViewModel, path: String, onBack: () -> Unit) {
     MessageEffect(state.error, snackbar, viewModel::dismissError)
 
     val field = rememberTextFieldState()
+    var filledFrom by remember { mutableIntStateOf(0) }
     val focus = remember { FocusRequester() }
     // Text loaded from disk replaces the field; typing flows back to the view model.
     LaunchedEffect(state.loads) {
@@ -82,9 +85,11 @@ fun EditorScreen(viewModel: EditorViewModel, path: String, onBack: () -> Unit) {
                 placeCursorBeforeCharAt(0)
             }
         }
+        filledFrom = state.loads
     }
     LaunchedEffect(field) {
-        snapshotFlow { field.text.toString() }.collect(viewModel::edit)
+        snapshotFlow { field.text.toString() to filledFrom }
+            .collect { (text, load) -> viewModel.edit(text, load) }
     }
 
     Scaffold(
@@ -143,6 +148,8 @@ fun EditorScreen(viewModel: EditorViewModel, path: String, onBack: () -> Unit) {
                 // The field fills the screen, so a tap anywhere starts typing.
                 BasicTextField(
                     state = field,
+                    // A note that could not be read must not be overwritten.
+                    readOnly = state.loads == 0,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(
                         color = MaterialTheme.colorScheme.onSurface,
                     ),

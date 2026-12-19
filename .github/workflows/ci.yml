@@ -72,10 +72,13 @@ jobs:
         env:
           DENOTE_KEYSTORE_FILE: ${{ runner.temp }}/throwaway.p12
           DENOTE_KEYSTORE_PASSWORD: throwaway
+          DENOTE_TEST_UPDATE_SERVER: http://localhost:8334
         run: |
           keytool -genkeypair -keystore "$DENOTE_KEYSTORE_FILE" -storetype PKCS12 \
             -storepass:env DENOTE_KEYSTORE_PASSWORD -alias denote -keyalg RSA \
             -validity 2 -dname "CN=Throwaway"
+          DENOTE_TEST_VERSION=9.9.9 ./gradlew assembleRelease
+          mv app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/newer.apk"
           ./gradlew assembleRelease
           cargo build --manifest-path bridge/Cargo.toml --example desktop_peer --locked
           sudo apt-get update -q && sudo apt-get install -qy rclone
@@ -95,7 +98,7 @@ jobs:
           disable-animations: true
           # The runner's defaults, with a camera for the QR scanner.
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated
-          script: python3 scripts/emulator_test.py app/build/outputs/apk/release/app-release.apk bridge/target/debug/examples/desktop_peer "$RUNNER_TEMP/emulator"
+          script: python3 scripts/emulator_test.py app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/newer.apk" bridge/target/debug/examples/desktop_peer "$RUNNER_TEMP/emulator"
 
       - name: Upload failure evidence
         if: failure()
