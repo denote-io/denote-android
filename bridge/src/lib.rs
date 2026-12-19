@@ -296,4 +296,19 @@ mod jni_entry {
             })
             .resolve::<ThrowRuntimeExAndDefault>()
     }
+
+    /// `dev.mbianchi.denote.bridge.NativeBridge.attach(Context)`: lets HTTPS
+    /// verify certificates with Android's trust manager. Without it the first
+    /// TLS connection panics.
+    #[cfg(target_os = "android")]
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_dev_mbianchi_denote_bridge_NativeBridge_attach<'caller>(
+        mut unowned_env: EnvUnowned<'caller>,
+        _this: JObject<'caller>,
+        context: JObject<'caller>,
+    ) {
+        unowned_env
+            .with_env(|env| rustls_platform_verifier::android::init_with_env(env, context))
+            .resolve::<ThrowRuntimeExAndDefault>()
+    }
 }

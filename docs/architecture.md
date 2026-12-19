@@ -10,13 +10,15 @@ is the desktop's own Rust code, linked into the app as a native library.
 | --- | --- | --- |
 | Screens | `app/.../ui/**/*Screen.kt` | Jetpack Compose UI, Material 3, Denote's graphite and moss palette |
 | View models | `app/.../ui/**/*ViewModel.kt` | Screen state as `StateFlow`; no Android UI types, so they run in JVM tests |
-| Bridge (Kotlin) | `app/.../bridge/` | `DenoteBridge` interface; `JsonDenoteBridge` speaks the JSON protocol; `NativeBridge` is the one JNI function |
+| Bridge (Kotlin) | `app/.../bridge/` | `DenoteBridge` interface; `JsonDenoteBridge` speaks the JSON protocol; `NativeBridge` holds the JNI functions |
 | Bridge (Rust) | `bridge/` | Dispatches method names to the core; owns the vault folder, the sealed secrets file and the sync scheduler |
 | Core | [`denote-core`](https://github.com/denote-io/denote/tree/main/src-tauri/core) | Sync engine and backends, crypto, SQLite database, vault file primitives |
 
 ## The bridge protocol
 
-There is one native function:
+`NativeBridge.attach(context)` runs once at start so that HTTPS certificates are
+checked by Android's trust manager (through `rustls-platform-verifier`). After
+that everything goes through one native function:
 
 ```kotlin
 external fun call(method: String, args: String): String

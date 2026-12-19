@@ -13,7 +13,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 # Pinned to a commit of denote-io/denote. Bump it to pick up engine changes.
-denote-core = { git = "https://github.com/denote-io/denote", rev = "7f2554599ad2eb7422acfdf9ebb1583bcecba4ff" }
+denote-core = { git = "https://github.com/denote-io/denote", rev = "b07dabed06dc7ba8214a516bf51d8a04f7f05d1d" }
 jni = "0.22.5"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -25,6 +25,11 @@ sha2 = "0.11.0"
 hex = "0.4.3"
 uuid = { version = "1.26.0", features = ["v4"] }
 walkdir = "3.1.0"
+
+# HTTPS certificates are checked by Android's own trust manager, which needs a
+# one-time setup with the app context. Same version as reqwest's.
+[target.'cfg(target_os = "android")'.dependencies]
+rustls-platform-verifier = "0.7.1"
 
 [dev-dependencies]
 tempfile = "3.27.0"

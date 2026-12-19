@@ -8,7 +8,16 @@ Denote's end-to-end encrypted sync.
 > Rust, so an iOS app can reuse it later.
 
 This is early work for [denote-io/denote#194](https://github.com/denote-io/denote/issues/194).
-There is no store release; build it from source.
+
+## Install
+
+1. On your phone (Android 11 or newer), open the
+   [latest release](https://github.com/denote-io/denote-android/releases/latest)
+   and download the `.apk` file.
+2. Open it. Android asks once to allow installs from your browser.
+
+Updates install over the old version and keep your vaults. The app is not on
+Google Play.
 
 ## What it does
 

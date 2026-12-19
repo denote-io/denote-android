@@ -11,6 +11,12 @@ val minimumSdk = 30
 val rustAbis = listOf("arm64-v8a", "x86_64")
 val rustLibraries = layout.buildDirectory.dir("rustJniLibs")
 
+// Every merge to main with a new version here publishes a GitHub release.
+val appVersion = "0.1.0"
+
+// The release key comes from the environment; without it the release APK is unsigned.
+val releaseKeystore = providers.environmentVariable("DENOTE_KEYSTORE_FILE").orNull
+
 android {
     namespace = "dev.mbianchi.denote"
     compileSdk {
@@ -22,14 +28,26 @@ android {
         applicationId = "dev.mbianchi.denote"
         minSdk = minimumSdk
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = appVersion.split(".").fold(0) { code, part -> code * 1000 + part.toInt() }
+        versionName = appVersion
         // Spelled out so lint can see the x86_64 slice; keep in step with rustAbis.
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
 
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = providers.environmentVariable("DENOTE_KEYSTORE_PASSWORD").get()
+                keyAlias = "denote"
+                keyPassword = storePassword
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -63,8 +81,13 @@ val buildRustBridge = tasks.register<Exec>("buildRustBridge") {
     inputs.dir(bridge.dir("src"))
     inputs.files(bridge.file("Cargo.toml"), bridge.file("Cargo.lock"))
     outputs.dir(rustLibraries)
+    val lockFile = bridge.file("Cargo.lock").asFile
+    val verifier = libs.versions.rustlsVerifier.get()
     val ndk = androidComponents.sdkComponents.ndkDirectory
     doFirst {
+        check("name = \"rustls-platform-verifier-android\"\nversion = \"$verifier\"" in lockFile.readText()) {
+            "rustlsVerifier in gradle/libs.versions.toml must match rustls-platform-verifier-android in bridge/Cargo.lock"
+        }
         environment("ANDROID_NDK_HOME", ndk.get().asFile.path)
     }
     commandLine(
@@ -95,6 +118,7 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.markdown.renderer)
+    implementation(libs.rustls.platform.verifier)
     debugImplementation(libs.compose.ui.tooling)
 
     testImplementation(libs.junit)

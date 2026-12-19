@@ -20,6 +20,7 @@ class AppContainer(context: Context) {
     private val opened = scope.async {
         val bridge = JsonDenoteBridge(NativeBridge::call)
         try {
+            NativeBridge.attach(appContext)
             bridge.initialize(
                 dataDir = File(appContext.filesDir, "data").path,
                 vaultsDir = File(appContext.filesDir, "vaults").path,

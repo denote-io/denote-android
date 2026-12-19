@@ -272,6 +272,7 @@ dependencies = [
  "getrandom 0.4.4",
  "hex",
  "jni",
+ "rustls-platform-verifier",
  "serde",
  "serde_json",
  "sha2",
@@ -284,7 +285,7 @@ dependencies = [
 [[package]]
 name = "denote-core"
 version = "0.1.0"
-source = "git+https://github.com/denote-io/denote?rev=7f2554599ad2eb7422acfdf9ebb1583bcecba4ff#7f2554599ad2eb7422acfdf9ebb1583bcecba4ff"
+source = "git+https://github.com/denote-io/denote?rev=b07dabed06dc7ba8214a516bf51d8a04f7f05d1d#b07dabed06dc7ba8214a516bf51d8a04f7f05d1d"
 dependencies = [
  "argon2",
  "atomic-write-file",

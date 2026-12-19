@@ -75,6 +75,29 @@ Adding a bridge method:
 1. Add the arm in `dispatch` in `bridge/src/lib.rs` with a test.
 2. Add it to `DenoteBridge`, `JsonDenoteBridge` and `FakeBridge`.
 
+## Emulator test
+
+CI installs the release APK on an emulator and runs `scripts/emulator_test.py`.
+A second device shares a vault over a local WebDAV server; the phone joins,
+edits it offline, and the edit must reach the other device after the app is
+closed and the connection returns. It also checks that HTTPS works.
+
+## Releases
+
+A merge to `main` publishes a GitHub release with a signed APK when
+`appVersion` in `app/build.gradle.kts` has no `v<version>` tag yet. To release,
+raise `appVersion` in a pull request.
+
+The signing key is in the `ANDROID_KEYSTORE_BASE64` and
+`ANDROID_KEYSTORE_PASSWORD` repository secrets. A maintainer creates it once:
+
+```bash
+scripts/create-signing-key.sh
+```
+
+Keep a backup of the folder it prints. Android refuses an update signed with
+another key, so a lost key means every user has to uninstall first.
+
 ## Trying it
 
 There is no emulator requirement, but nothing here replaces running it on a
