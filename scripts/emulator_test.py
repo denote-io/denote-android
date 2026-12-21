@@ -200,6 +200,8 @@ def test():
     tap("Back")
     tap("Notes")
     tap("inbox.md")
+    locate("from the desktop", partial=True)
+    tap("Edit")
     x, y = locate("from the desktop", partial=True)
 
     step("Offline: edit, then close the app")
@@ -267,6 +269,8 @@ def test_pairing():
     tap("Back")
     tap("Notes")
     tap("inbox.md")
+    locate("from the desktop", partial=True)
+    tap("Edit")
     x, y = locate("from the desktop", partial=True)
 
     step("An edit reaches the computer over the local network")

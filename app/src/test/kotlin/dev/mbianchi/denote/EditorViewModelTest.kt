@@ -27,6 +27,38 @@ class EditorViewModelTest {
     private fun EditorViewModel.type(content: String) = edit(content, state.value.loads)
 
     @Test
+    fun opensANoteRendered() = runTest(main.dispatcher) {
+        val editor = editor()
+        editor.load()
+        advanceUntilIdle()
+
+        assertTrue(editor.state.value.preview)
+    }
+
+    @Test
+    fun opensAnEmptyNoteForTyping() = runTest(main.dispatcher) {
+        bridge.files["Ideas.md"] = "  \n"
+        val editor = editor()
+        editor.load()
+        advanceUntilIdle()
+
+        assertFalse(editor.state.value.preview)
+    }
+
+    @Test
+    fun aSyncedReloadKeepsTheChosenMode() = runTest(main.dispatcher) {
+        val editor = editor()
+        editor.load()
+        advanceUntilIdle()
+        editor.togglePreview()
+
+        editor.takeTheirs()
+        advanceUntilIdle()
+
+        assertFalse(editor.state.value.preview)
+    }
+
+    @Test
     fun theEmptyFieldDoesNotOverwriteANoteThatLoadedFirst() = runTest(main.dispatcher) {
         val editor = editor()
         editor.load()
