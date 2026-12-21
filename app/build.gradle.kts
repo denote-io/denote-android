@@ -11,11 +11,15 @@ val minimumSdk = 30
 val rustAbis = listOf("arm64-v8a", "x86_64")
 val rustLibraries = layout.buildDirectory.dir("rustJniLibs")
 
-// Every merge to main with a new version here publishes a GitHub release.
-val appVersion = "0.1.1"
+// Every merge to main publishes a GitHub release: this version when it is above
+// the latest release, otherwise the latest release with the patch raised by one.
+val appVersion = "0.1.2"
+
+// The release workflow sets the version it picked (scripts/release-version.sh).
+val releaseVersion = providers.environmentVariable("DENOTE_RELEASE_VERSION").orNull?.ifBlank { null }
 
 // Only the emulator test sets these: a build with another version, updating from a local server.
-val builtVersion = providers.environmentVariable("DENOTE_TEST_VERSION").orNull ?: appVersion
+val builtVersion = providers.environmentVariable("DENOTE_TEST_VERSION").orNull ?: releaseVersion ?: appVersion
 val testUpdateServer = providers.environmentVariable("DENOTE_TEST_UPDATE_SERVER").orNull
 val updateRepository = "denote-io/denote-android"
 
