@@ -330,8 +330,16 @@ def test_update():
         time.sleep(5)
 
     step("The vaults are still there")
-    launch()
-    tap("Notes", seconds=60)
+    # versionName flips before the install commits, which can still kill a launch.
+    deadline = time.monotonic() + 120
+    while True:
+        launch()
+        try:
+            tap("Notes", seconds=15)
+            break
+        except AssertionError:
+            if time.monotonic() > deadline:
+                raise
     tap("inbox.md")
     locate("edited after pairing", partial=True)
 
