@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -36,6 +37,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
@@ -141,7 +147,7 @@ fun EditorScreen(viewModel: EditorViewModel, path: String, onBack: () -> Unit) {
         when {
             state.loading -> LoadingBox(Modifier.padding(padding))
             state.preview -> Markdown(
-                content = state.content,
+                content = renderableMarkdown(state.content),
                 modifier = body.verticalScroll(rememberScrollState()).then(margins),
             )
             else -> {
@@ -154,6 +160,7 @@ fun EditorScreen(viewModel: EditorViewModel, path: String, onBack: () -> Unit) {
                         color = MaterialTheme.colorScheme.onSurface,
                     ),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    outputTransformation = rememberMarkdownStyling(),
                     keyboardOptions = KeyboardOptions(
                         capitalization = KeyboardCapitalization.Sentences,
                     ),
@@ -177,5 +184,31 @@ fun EditorScreen(viewModel: EditorViewModel, path: String, onBack: () -> Unit) {
             confirmButton = { TextButton(onClick = viewModel::keepMine) { Text("Keep mine") } },
             dismissButton = { TextButton(onClick = viewModel::takeTheirs) { Text("Load synced") } },
         )
+    }
+}
+
+/** Styles headings, emphasis, code and links in the raw text, keeping every character editable. */
+@Composable
+private fun rememberMarkdownStyling(): OutputTransformation {
+    val colors = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
+    return remember(colors, type) {
+        val heading = listOf(type.headlineMedium, type.headlineSmall, type.titleLarge, type.titleMedium, type.titleSmall, type.titleSmall)
+        val styles = MarkdownKind.entries.associateWith { kind ->
+            when (kind) {
+                MarkdownKind.Heading1, MarkdownKind.Heading2, MarkdownKind.Heading3,
+                MarkdownKind.Heading4, MarkdownKind.Heading5, MarkdownKind.Heading6,
+                -> SpanStyle(fontSize = heading[kind.ordinal].fontSize, fontWeight = FontWeight.Bold)
+                MarkdownKind.Bold -> SpanStyle(fontWeight = FontWeight.Bold)
+                MarkdownKind.Italic -> SpanStyle(fontStyle = FontStyle.Italic)
+                MarkdownKind.Code -> SpanStyle(fontFamily = FontFamily.Monospace, background = colors.surfaceContainerHigh)
+                MarkdownKind.Link -> SpanStyle(color = colors.primary, textDecoration = TextDecoration.Underline)
+                MarkdownKind.Quote -> SpanStyle(color = colors.onSurfaceVariant, fontStyle = FontStyle.Italic)
+                MarkdownKind.Syntax -> SpanStyle(color = colors.onSurfaceVariant.copy(alpha = 0.7f))
+            }
+        }
+        OutputTransformation {
+            markdownSpans(asCharSequence().toString()).forEach { addStyle(styles.getValue(it.kind), it.start, it.end) }
+        }
     }
 }

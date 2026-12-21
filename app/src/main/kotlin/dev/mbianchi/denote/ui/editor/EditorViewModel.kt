@@ -27,6 +27,7 @@ data class EditorState(
     val saving: Boolean = false,
     /** The file changed on disk (usually through sync) while it had unsaved edits. */
     val conflict: Boolean = false,
+    /** Shows the rendered note. A note opens rendered unless it is empty, so a new note starts typing. */
     val preview: Boolean = false,
     val error: String? = null,
 )
@@ -56,6 +57,7 @@ class EditorViewModel(
                 loading = false,
                 content = note.content,
                 loads = it.loads + 1,
+                preview = if (it.loads == 0) note.content.isNotBlank() else it.preview,
                 dirty = false,
                 conflict = false,
             )

@@ -26,9 +26,11 @@ not using the app. Your vaults stay. Version 0.1.0 has no updater yet: install
 
 - **Vaults on the phone.** Create a vault here, or download the ones your
   other devices sync.
-- **Notes.** Browse folders, create, rename and trash notes, edit Markdown
-  with autosave, preview it, search a vault, and add a line to today's daily
-  note in two taps.
+- **Notes.** Browse folders, create, rename and trash notes, search a vault,
+  and add a line to today's daily note in two taps. Notes open rendered
+  (front matter hidden, `[[wiki links]]` shown by name); tap Edit to change
+  the Markdown, which keeps headings, emphasis, code and links styled while
+  you type, with autosave. New and empty notes open ready for typing.
 - **Sync by scanning a QR code.** Show the code in Denote's Sync panel on your
   computer, scan it, and the phone syncs with the computer over your local
   network. No account, server, storage or passphrase to set up. WebDAV and
