@@ -86,9 +86,13 @@ only for that: `DENOTE_TEST_VERSION` and `DENOTE_TEST_UPDATE_SERVER`.
 
 ## Releases
 
-A merge to `main` publishes a GitHub release with a signed APK when
-`appVersion` in `app/build.gradle.kts` has no `v<version>` tag yet. To release,
-raise `appVersion` in a pull request. Installed apps find the release by themselves.
+Every merge to `main` publishes a GitHub release with a signed APK.
+`scripts/release-version.sh` picks the version: `appVersion` in
+`app/build.gradle.kts` when it is above the latest `v<version>` tag, otherwise
+that tag with the patch raised by one. Raise `appVersion` in a pull request for a
+minor or major release, or to name the patch; leave it for an automatic patch.
+Releases run one at a time, and a re-run on a commit that is already released
+publishes nothing. Installed apps find the release by themselves.
 It must hold exactly one `.apk`.
 
 The signing key is in the `ANDROID_KEYSTORE_BASE64` and

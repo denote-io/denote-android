@@ -1,7 +1,8 @@
 name: Release
 
-# Publishes the APK as a GitHub release when main has a version
-# (`appVersion` in app/build.gradle.kts) that was not released yet.
+# Every push to main publishes the APK as a GitHub release. The version is
+# `appVersion` in app/build.gradle.kts when it is above the latest release,
+# otherwise the latest release with the patch raised by one.
 on:
   push:
     branches: [main]
@@ -10,16 +11,21 @@ on:
 permissions:
   contents: read
 
+# One run at a time, so two merges never pick the same version.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
   ci:
     uses: ./.github/workflows/ci.yml
 
   version:
-    name: Check for a new version
+    name: Pick the version
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.version.outputs.tag }}
-      unreleased: ${{ steps.version.outputs.unreleased }}
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -28,26 +34,13 @@ jobs:
           fetch-depth: 0
 
       - id: version
-        run: |
-          version="$(sed -nE 's/^val appVersion = "([0-9]+\.[0-9]+\.[0-9]+)"$/\1/p' app/build.gradle.kts)"
-          if [[ -z "$version" ]]; then
-            echo "::error::No appVersion in app/build.gradle.kts"
-            exit 1
-          fi
-          echo "tag=v$version" >>"$GITHUB_OUTPUT"
-          if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
-            echo "v$version is already released."
-            echo "unreleased=false" >>"$GITHUB_OUTPUT"
-          else
-            echo "unreleased=true" >>"$GITHUB_OUTPUT"
-          fi
+        run: scripts/release-version.sh
 
   publish:
     name: Publish the APK
     needs: [ci, version]
-    if: needs.version.outputs.unreleased == 'true' && github.ref == 'refs/heads/main'
+    if: needs.version.outputs.tag != '' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    concurrency: release
     permissions:
       contents: write
       id-token: write
@@ -55,6 +48,7 @@ jobs:
     env:
       TAG: ${{ needs.version.outputs.tag }}
       DENOTE_KEYSTORE_FILE: ${{ github.workspace }}/../release.p12
+      DENOTE_RELEASE_VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
