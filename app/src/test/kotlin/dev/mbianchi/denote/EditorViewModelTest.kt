@@ -2,6 +2,8 @@ package dev.mbianchi.denote
 
 import dev.mbianchi.denote.bridge.BridgeException
 import dev.mbianchi.denote.ui.editor.EditorViewModel
+import dev.mbianchi.denote.ui.editor.LinkMemory
+import dev.mbianchi.denote.ui.editor.noteLinkUri
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -10,6 +12,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -21,8 +24,11 @@ class EditorViewModelTest {
 
     private val bridge = FakeBridge().apply { files["Ideas.md"] = "first draft" }
     private var saves = 0
+    private val links = object : LinkMemory {
+        override var askBeforeOpening = true
+    }
 
-    private fun editor() = EditorViewModel({ bridge }, "/vaults/Demo", "Ideas.md", onSaved = { saves++ })
+    private fun editor() = EditorViewModel({ bridge }, "/vaults/Demo", "Ideas.md", onSaved = { saves++ }, links = links)
 
     private fun EditorViewModel.type(content: String) = edit(content, state.value.loads)
 
@@ -215,12 +221,86 @@ class EditorViewModelTest {
 
     @Test
     fun reportsAMissingNote() = runTest(main.dispatcher) {
-        val editor = EditorViewModel({ bridge }, "/vaults/Demo", "Gone.md", onSaved = {})
+        val editor = EditorViewModel({ bridge }, "/vaults/Demo", "Gone.md", onSaved = {}, links = links)
         editor.load()
         advanceUntilIdle()
 
         assertNotNull(editor.state.value.error)
         assertFalse(editor.state.value.loading)
+    }
+
+    @Test
+    fun aLinkToAnotherNoteOpensIt() = runTest(main.dispatcher) {
+        bridge.files["Projects/Garden plan.md"] = "beds"
+        val editor = loaded()
+
+        editor.openLink(noteLinkUri("Garden plan"))
+        advanceUntilIdle()
+
+        assertEquals("Projects/Garden plan.md", editor.state.value.openNote)
+        editor.consumeLink()
+        assertNull(editor.state.value.openNote)
+    }
+
+    @Test
+    fun aLinkToAMissingNoteSaysSo() = runTest(main.dispatcher) {
+        val editor = loaded()
+
+        editor.openLink(noteLinkUri("Nowhere"))
+        advanceUntilIdle()
+
+        assertNull(editor.state.value.openNote)
+        assertEquals("No note named Nowhere in this vault", editor.state.value.error)
+    }
+
+    @Test
+    fun anExternalLinkAsksFirst() = runTest(main.dispatcher) {
+        val editor = loaded()
+
+        editor.openLink("https://example.com")
+        advanceUntilIdle()
+        assertEquals("https://example.com", editor.state.value.confirmLink)
+        assertNull(editor.state.value.openExternal)
+
+        editor.cancelLink()
+        assertNull(editor.state.value.confirmLink)
+        assertNull(editor.state.value.openExternal)
+    }
+
+    @Test
+    fun aConfirmedExternalLinkOpens() = runTest(main.dispatcher) {
+        val editor = loaded()
+        editor.openLink("https://example.com")
+        advanceUntilIdle()
+
+        editor.confirmLink(dontAskAgain = false)
+
+        assertNull(editor.state.value.confirmLink)
+        assertEquals("https://example.com", editor.state.value.openExternal)
+        assertTrue(links.askBeforeOpening)
+    }
+
+    @Test
+    fun dontAskAgainOpensLaterLinksDirectly() = runTest(main.dispatcher) {
+        val editor = loaded()
+        editor.openLink("https://example.com")
+        advanceUntilIdle()
+        editor.confirmLink(dontAskAgain = true)
+        editor.consumeLink()
+
+        editor.openLink("https://example.org")
+        advanceUntilIdle()
+
+        assertFalse(links.askBeforeOpening)
+        assertNull(editor.state.value.confirmLink)
+        assertEquals("https://example.org", editor.state.value.openExternal)
+    }
+
+    private fun TestScope.loaded(): EditorViewModel {
+        val editor = editor()
+        editor.load()
+        advanceUntilIdle()
+        return editor
     }
 
     private fun TestScope.conflicted(): EditorViewModel {

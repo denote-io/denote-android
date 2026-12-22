@@ -31,6 +31,10 @@ not using the app. Your vaults stay. Version 0.1.0 has no updater yet: install
   (front matter hidden, `[[wiki links]]` shown by name); tap Edit to change
   the Markdown, which keeps headings, emphasis, code and links styled while
   you type, with autosave. New and empty notes open ready for typing.
+- **Links.** Tap a `[[wiki link]]` or a relative link such as `[plan](../Plan.md)`
+  to open that note. A wiki link finds a note by path or by name in any folder,
+  preferring the current one. Links to websites and other apps ask first; tick
+  **Don't ask again** to open them directly from then on.
 - **Sync by scanning a QR code.** Show the code in Denote's Sync panel on your
   computer, scan it, and the phone syncs with the computer over your local
   network. No account, server, storage or passphrase to set up. WebDAV and

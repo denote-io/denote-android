@@ -17,6 +17,8 @@ private val italic = Regex(
 )
 private val link = Regex("""!?\[[^\]\n]*]\([^)\n]*\)""")
 private val wikiLink = Regex("""\[\[([^\]\n]+)]]""")
+/** A wiki link, or an `![[embed]]`, which the preview shows as a link too. */
+private val renderedWikiLink = Regex("""!?\[\[([^\]\n]+)]]""")
 private val headingKinds = listOf(
     MarkdownKind.Heading1, MarkdownKind.Heading2, MarkdownKind.Heading3,
     MarkdownKind.Heading4, MarkdownKind.Heading5, MarkdownKind.Heading6,
@@ -33,22 +35,29 @@ private fun List<IntRange>.covers(index: Int) = any { index in it }
 
 /**
  * The note as the preview should render it: without YAML front matter, and with `[[wiki links]]`,
- * which the renderer does not know, shown as their bold label.
+ * which the renderer does not know, as Markdown links named by their label (see [noteLinkUri]).
  */
 fun renderableMarkdown(content: String): String {
     val body = frontMatter.find(content)
         ?.let { content.substring(it.range.last + 1).removePrefix("\r").removePrefix("\n") }
         ?: content
     val literal = literalRanges(body)
-    return wikiLink.replace(body) { match ->
-        if (literal.covers(match.range.first)) match.value else "**${wikiLabel(match.groupValues[1])}**"
+    return renderedWikiLink.replace(body) { match ->
+        if (literal.covers(match.range.first)) {
+            match.value
+        } else {
+            val inner = match.groupValues[1]
+            "[${wikiLabel(inner)}](${noteLinkUri(inner.substringBefore('|').substringBefore('#').trim())})"
+        }
     }
 }
 
 private fun wikiLabel(inner: String): String {
     val alias = inner.substringAfter('|', "").trim()
     if (alias.isNotEmpty()) return alias
-    return inner.substringBefore('|').substringBefore('#').substringAfterLast('/').removeSuffix(".md").trim()
+    val name = inner.substringBefore('|').substringBefore('#').substringAfterLast('/').removeSuffix(".md").trim()
+    // `[[#Heading]]` links within the note: show the heading.
+    return name.ifEmpty { inner.substringBefore('|').trim().removePrefix("#").trim() }
 }
 
 /** Ranges to style while editing raw Markdown, so its structure shows without a preview. */

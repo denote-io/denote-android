@@ -86,11 +86,12 @@ fun DenoteApp(container: AppContainer) {
                 viewModel = viewModel(
                     factory = viewModelFactory {
                         initializer {
-                            EditorViewModel(bridge, route.vault, route.path, scheduler::syncSoon)
+                            EditorViewModel(bridge, route.vault, route.path, scheduler::syncSoon, container.linkMemory)
                         }
                     },
                 ),
                 path = route.path,
+                onOpenNote = { navigation.navigate(EditorRoute(route.vault, it)) },
                 onBack = navigation::popBackStack,
             )
         }

@@ -28,9 +28,13 @@ class MarkdownTest {
     }
 
     @Test
-    fun showsWikiLinksAsTheirLabel() {
-        val note = "See [[Projects/Garden plan.md]] and [[Ideas|my ideas]] or [[Daily#Tasks]]."
-        assertEquals("See **Garden plan** and **my ideas** or **Daily**.", renderableMarkdown(note))
+    fun turnsWikiLinksIntoLinksNamedByTheirLabel() {
+        val note = "See [[Projects/Garden plan.md]] and [[Ideas|my ideas]] or ![[Daily#Tasks]]."
+        assertEquals(
+            "See [Garden plan](denote-note:Projects%2FGarden%20plan.md) and " +
+                "[my ideas](denote-note:Ideas) or [Daily](denote-note:Daily).",
+            renderableMarkdown(note),
+        )
     }
 
     @Test
