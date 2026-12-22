@@ -90,6 +90,13 @@ def tap(label, **options):
     time.sleep(0.7)
 
 
+def tap_start(label, **options):
+    """Taps the start of a text, where a link that opens its line sits."""
+    _, y = locate(label, **options)
+    shell(f"input tap 100 {y}")
+    time.sleep(0.7)
+
+
 def type_text(text):
     shell("input text '" + text.replace(" ", "%s") + "'")
     time.sleep(0.5)
@@ -164,6 +171,31 @@ def test():
     tap("Phone", seconds=60)
     tap("Idea.md")
     locate("typed on the phone")
+
+    step("A link opens another note, and one leaving the app asks first")
+    tap("Back")
+    tap("New note")
+    fill("Name", "Links")
+    tap("Create")
+    locate("Saved")
+    shell("input tap 540 1000")
+    type_text("[[Idea]]")
+    shell("input keyevent KEYCODE_ENTER")
+    shell("input keyevent KEYCODE_ENTER")
+    type_text("[site](https://example.com)")
+    locate("example.com", partial=True)
+    locate("Saved")
+    hide_keyboard()
+    tap("Preview")
+    tap_start("Idea")
+    locate("typed on the phone")
+    tap("Back")
+    tap_start("site")
+    locate("Open this link?")
+    locate("https://example.com")
+    tap("Cancel")
+    locate("Links.md")
+    assert "Open this link?" not in [text for text, _, _ in nodes()], "Cancel left the question open"
     tap("Back")
     tap("Back")
 

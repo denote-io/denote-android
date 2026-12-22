@@ -59,6 +59,17 @@ should leave the phone only through sync.
 the process. The text of the code goes to `sync.pair`, and the core does the
 rest: it checks the code, connects, pins the certificate and stores the key.
 
+## Links
+
+`ui/editor/Links.kt` decides where a tap in a rendered note goes. The preview
+turns `[[wiki links]]` into `denote-note:` links, and the editor screen takes
+every tap through its own `UriHandler`, so nothing leaves the app unchecked:
+
+- `denote-note:` links and scheme-less paths resolve against the vault's notes
+  and open in the editor. A missing note shows a message instead.
+- Links with a scheme (`https:`, `mailto:` and so on) ask first. **Don't ask
+  again** is stored in the `links` shared preferences.
+
 ## Updates
 
 `update/` replaces the app store, because releases live only on GitHub:

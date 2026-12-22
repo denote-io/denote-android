@@ -45,6 +45,8 @@ class AppContainer(context: Context) {
 
     val syncScheduler = SyncScheduler(appContext)
 
+    val linkMemory = PreferencesLinkMemory(appContext)
+
     val updater = Updater(
         installed = BuildConfig.VERSION_NAME,
         downloads = BuildConfig.UPDATE_DOWNLOADS,

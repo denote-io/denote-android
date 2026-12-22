@@ -29,6 +29,12 @@ data class EditorState(
     val conflict: Boolean = false,
     /** Shows the rendered note. A note opens rendered unless it is empty, so a new note starts typing. */
     val preview: Boolean = false,
+    /** A tapped link that leaves the app, waiting for the user to allow it. */
+    val confirmLink: String? = null,
+    /** A note a tapped link leads to; the screen opens it, then calls [EditorViewModel.consumeLink]. */
+    val openNote: String? = null,
+    /** An allowed link for another app; the screen opens it, then calls [EditorViewModel.consumeLink]. */
+    val openExternal: String? = null,
     val error: String? = null,
 )
 
@@ -38,6 +44,7 @@ class EditorViewModel(
     private val path: String,
     /** Called after a save so sync runs when a connection is available. */
     private val onSaved: () -> Unit,
+    private val links: LinkMemory,
     private val autosaveDelayMs: Long = 800,
 ) : ViewModel() {
     private val _state = MutableStateFlow(EditorState())
@@ -127,6 +134,34 @@ class EditorViewModel(
         appliedSeen = applied
         if (changed && !_state.value.dirty && !_state.value.saving) reload()
     }
+
+    /** Follows a link tapped in the rendered note. */
+    fun openLink(uri: String) = launch("Opening the link") {
+        when (val target = resolveLink(uri, path, notes(uri))) {
+            is LinkTarget.Note -> _state.update { it.copy(openNote = target.path) }
+            is LinkTarget.Missing -> _state.update { it.copy(error = "No note named ${target.name} in this vault") }
+            is LinkTarget.External -> _state.update {
+                if (links.askBeforeOpening) it.copy(confirmLink = target.uri) else it.copy(openExternal = target.uri)
+            }
+            LinkTarget.Ignored -> Unit
+        }
+    }
+
+    /** Lists the vault's notes only for links that can lead to one. */
+    private suspend fun notes(uri: String): List<String> =
+        if (isExternal(uri)) emptyList() else bridge().entries(vault).filter { it.isText }.map { it.path }
+
+    fun confirmLink(dontAskAgain: Boolean) {
+        if (dontAskAgain) links.askBeforeOpening = false
+        _state.update { it.copy(confirmLink = null, openExternal = it.confirmLink) }
+    }
+
+    fun cancelLink() = _state.update { it.copy(confirmLink = null) }
+
+    /** The system found no app for an allowed link. */
+    fun cannotOpen(uri: String) = _state.update { it.copy(openExternal = null, error = "No app can open $uri") }
+
+    fun consumeLink() = _state.update { it.copy(openNote = null, openExternal = null) }
 
     fun togglePreview() = _state.update { it.copy(preview = !it.preview) }
 
