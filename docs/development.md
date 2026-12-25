@@ -86,7 +86,8 @@ only for that: `DENOTE_TEST_VERSION` and `DENOTE_TEST_UPDATE_SERVER`.
 
 ## Releases
 
-Every merge to `main` publishes a GitHub release with a signed APK.
+Every merge to `main` that changes more than Markdown publishes a GitHub release
+with a signed APK.
 `scripts/release-version.sh` picks the version: `appVersion` in
 `app/build.gradle.kts` when it is above the latest `v<version>` tag, otherwise
 that tag with the patch raised by one. Raise `appVersion` in a pull request for a
