@@ -99,6 +99,19 @@ adb install app/build/outputs/apk/debug/app-debug.apk
 
 More in [docs/development.md](docs/development.md).
 
+### Sign your own build
+
+The APKs in the releases here are signed, and Android only installs an update signed with the same key. To build a
+release APK yourself or publish a fork, create your own key with the script:
+
+```bash
+scripts/create-signing-key.sh --local   # a key on this computer, for builds of your own
+scripts/create-signing-key.sh           # in a clone of your fork: also stores it for the fork's releases
+```
+
+The key goes to `~/.signing`, where `./gradlew assembleRelease` finds it. Uninstall the app from the releases here before you
+install your own build. More in [the signing key](docs/development.md#releases).
+
 ## Test
 
 ```bash

@@ -97,14 +97,25 @@ publishes nothing. Installed apps find the release by themselves.
 It must hold exactly one `.apk`.
 
 The signing key is in the `ANDROID_KEYSTORE_BASE64` and
-`ANDROID_KEYSTORE_PASSWORD` repository secrets. A maintainer creates it once:
+`ANDROID_KEYSTORE_PASSWORD` repository secrets, and on a maintainer's computer in
+`~/.signing/denote-android` (`release.p12` and `password`). With those files
+`./gradlew assembleRelease` signs the APK; without them it stays unsigned.
+`SIGNING_DIR` names another folder than `~/.signing`. This uploads the key again:
 
 ```bash
 scripts/create-signing-key.sh
 ```
 
-Keep a backup of the folder it prints. Android refuses an update signed with
-another key, so a lost key means every user has to uninstall first.
+Keep a backup of that folder. Android refuses an update signed with another
+key, so a lost key means every user has to uninstall first.
+
+A fork needs its own key. Run the same script in a clone whose `origin` is the
+fork: it creates a key in the same place and stores it as secrets of the fork.
+It refuses to create or upload a second key for this repository, and the release
+job here fails for an APK signed with any key other than the one in
+`scripts/release-certificate.sha256`. A fork that publishes releases must also
+change `updateRepository` in `app/build.gradle.kts`, or its app looks for updates
+here and refuses them.
 
 ## Trying it
 

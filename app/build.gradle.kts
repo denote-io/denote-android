@@ -23,8 +23,13 @@ val builtVersion = providers.environmentVariable("DENOTE_TEST_VERSION").orNull ?
 val testUpdateServer = providers.environmentVariable("DENOTE_TEST_UPDATE_SERVER").orNull
 val updateRepository = "denote-io/denote-android"
 
-// The release key comes from the environment; without it the release APK is unsigned.
-val releaseKeystore = providers.environmentVariable("DENOTE_KEYSTORE_FILE").orNull
+// The release key comes from the environment in CI, otherwise from ~/.signing, where
+// scripts/create-signing-key.sh puts it. Without a key the release APK is unsigned.
+val signingFolder = providers.environmentVariable("SIGNING_DIR")
+    .orElse(providers.environmentVariable("HOME").map { "$it/.signing" })
+    .map { File(it, "denote-android") }.orNull
+val ciKeystore = providers.environmentVariable("DENOTE_KEYSTORE_FILE").orNull
+val releaseKeystore = ciKeystore?.let { file(it) } ?: signingFolder?.resolve("release.p12")?.takeIf { it.exists() }
 
 android {
     namespace = "dev.mbianchi.denote"
@@ -56,8 +61,12 @@ android {
     signingConfigs {
         if (releaseKeystore != null) {
             create("release") {
-                storeFile = file(releaseKeystore)
-                storePassword = providers.environmentVariable("DENOTE_KEYSTORE_PASSWORD").get()
+                storeFile = releaseKeystore
+                storePassword = if (ciKeystore != null) {
+                    providers.environmentVariable("DENOTE_KEYSTORE_PASSWORD").get()
+                } else {
+                    releaseKeystore.resolveSibling("password").readText().trim()
+                }
                 keyAlias = "denote"
                 keyPassword = storePassword
             }
