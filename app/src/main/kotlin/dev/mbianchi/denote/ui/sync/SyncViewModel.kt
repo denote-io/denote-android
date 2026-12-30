@@ -62,6 +62,12 @@ class SyncViewModel(
 
     fun runNow() = change("Syncing") { it.syncRun() }
 
+    /** Syncs again, and tells whether the paired computer answered. */
+    suspend fun reconnect(): Boolean {
+        runNow().join()
+        return _state.value.status?.lastRun?.ok == true
+    }
+
     fun cancel() = viewModelScope.launch {
         try {
             bridge().syncCancel()

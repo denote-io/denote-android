@@ -87,3 +87,9 @@ Everything sent is encrypted on the phone with the keys of the sync store,
 protected by your sync passphrase or received while pairing. A storage provider sees opaque objects, not file names
 or content. Files on the phone itself are plain Markdown inside the app's
 private storage, protected by Android's file-based encryption.
+
+## Open Denote on the Mac
+
+A paired computer can sync only while Denote is open there. After a failed sync, the Sync screen offers to open it on
+a Mac that runs the Open on Mac helper. Pairing gives the phone the computer's network address, not its Tailscale
+name, so enter that name once. The helper knows the phone by its Tailscale login and gets no sync key or vault data.
