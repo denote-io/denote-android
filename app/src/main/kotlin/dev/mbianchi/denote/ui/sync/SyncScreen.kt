@@ -70,7 +70,7 @@ import dev.mbianchi.denote.bridge.SyncStatus
 import dev.mbianchi.denote.bridge.SyncVault
 import dev.mbianchi.denote.bridge.VaultSyncState
 import dev.mbianchi.denote.data.MacOpener
-import dev.mbianchi.denote.data.PreferencesMacAddress
+import dev.mbianchi.denote.ui.AskForNotifications
 import dev.mbianchi.denote.ui.ConfirmDialog
 import dev.mbianchi.denote.ui.LoadingBox
 import dev.mbianchi.denote.ui.MessageEffect
@@ -123,6 +123,7 @@ fun SyncScreen(viewModel: SyncViewModel, onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (status.state != SyncState.NOT_CONFIGURED) AskForNotifications()
             when (status.state) {
                 SyncState.NOT_CONFIGURED -> Setup(enabled = !state.busy, viewModel)
                 SyncState.NEEDS_PASSPHRASE -> if (status.backend?.isPairedComputer == true) {
@@ -432,35 +433,39 @@ private fun Connected(status: SyncStatus, busy: Boolean, viewModel: SyncViewMode
     DisconnectButton(enabled = !busy, onDisconnect = viewModel::disconnect)
 }
 
-/** Opens Denote on the paired Mac, once the user has entered the Mac's Tailscale address. */
+/** Opens Denote on the paired Mac. Shows nothing when that Mac has no helper. */
 @Composable
 private fun OpenOnMacCard(viewModel: SyncViewModel) {
-    val context = LocalContext.current
-    val memory = remember(context) { PreferencesMacAddress(context) }
-    var address by remember { mutableStateOf(memory.value) }
+    val macAddress = viewModel.macAddress
+    var address by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf(false) }
+    LaunchedEffect(macAddress) { address = macAddress.find() }
     val mac = rememberOpenOnMac(address, offline = true, viewModel::reconnect)
+    val found = mac?.available == true
+    if (!found && !macAddress.askUser) return
 
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Is Denote closed on your Mac?", style = MaterialTheme.typography.titleSmall)
-            if (mac == null || !mac.available) {
-                Text(
-                    if (mac == null) {
-                        "With the Open on Mac helper on your Mac, this phone can open it."
-                    } else {
-                        "No Open on Mac helper answers at $address."
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
             OpenOnMacButton(mac)
-            TextButton(onClick = { editing = true }) { Text(if (mac == null) "Enter the Mac's address" else "Change address") }
+            if (macAddress.askUser) {
+                if (!found) {
+                    Text(
+                        if (mac == null) {
+                            "With the Open on Mac helper on your Mac, this phone can open it."
+                        } else {
+                            "No Open on Mac helper answers at $address."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                TextButton(onClick = { editing = true }) { Text(if (mac == null) "Enter the Mac's address" else "Change address") }
+            }
         }
     }
     if (editing) {
         MacAddressDialog(address, onDismiss = { editing = false }) {
-            memory.value = it
+            macAddress.enter(it)
             address = it
             editing = false
         }

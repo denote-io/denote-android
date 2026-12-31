@@ -1,3 +1,12 @@
 <resources>
     <string name="app_name">Denote</string>
+    <string name="channel_update">App updates</string>
+    <string name="channel_sync">Sync</string>
+    <string name="update_ready_title">Denote %1$s is ready</string>
+    <string name="update_ready_text">Tap to install it.</string>
+    <plurals name="conflicts_title">
+        <item quantity="one">%1$d sync conflict</item>
+        <item quantity="other">%1$d sync conflicts</item>
+    </plurals>
+    <string name="conflicts_text">Open Sync and choose which version to keep.</string>
 </resources>

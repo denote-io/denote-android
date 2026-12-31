@@ -1,6 +1,7 @@
 package dev.mbianchi.denote.update
 
 import android.util.Log
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -19,6 +20,8 @@ import kotlinx.coroutines.withContext
 
 data class UpdateState(
     val available: Release? = null,
+    /** The APK is on this phone and checked. */
+    val downloaded: Boolean = false,
     val installing: Boolean = false,
     val error: String? = null,
 )
@@ -57,6 +60,7 @@ class Updater(
     private val source: ReleaseSource,
     private val installer: ApkInstaller,
     private val memory: UpdateMemory,
+    private val folder: File,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val _state = MutableStateFlow(UpdateState())
@@ -73,13 +77,58 @@ class Updater(
     /** Looks for a new version. Returns false when that failed, which is only logged: the next check tries again. */
     suspend fun check(): Boolean = try {
         val release = withContext(dispatcher) { parseRelease(source.latest(), installed, downloads) }
-        _state.update { it.copy(available = release) }
+        _state.update { it.copy(available = release, downloaded = release != null && release == it.available && it.downloaded) }
         true
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (error: Exception) {
         Log.w(TAG, "Unable to check for updates", error)
         false
+    }
+
+    /** Downloads the found update, so that installing it takes no waiting. Returns whether it is ready. */
+    suspend fun fetch(): Boolean {
+        val release = _state.value.available ?: return false
+        if (!busy.tryLock()) return false
+        return try {
+            withContext(dispatcher) {
+                val apk = file(release)
+                if (!matches(apk, release)) {
+                    if (!folder.isDirectory && !folder.mkdirs()) throw IOException("there is no room for it on this phone")
+                    folder.listFiles()?.forEach { it.delete() }
+                    val part = File(folder, "download.part")
+                    try {
+                        part.outputStream().use { download(release, it) }
+                        if (!part.renameTo(apk)) throw IOException("it could not be saved on this phone")
+                    } finally {
+                        part.delete()
+                    }
+                }
+            }
+            _state.update { it.copy(downloaded = it.available == release) }
+            true
+        } catch (error: IOException) {
+            Log.w(TAG, "Unable to download version ${release.version}", error)
+            false
+        } finally {
+            busy.unlock()
+        }
+    }
+
+    private fun file(release: Release) = File(folder, "denote-${release.version}.apk")
+
+    private fun matches(apk: File, release: Release): Boolean {
+        if (apk.length() != release.size) return false
+        val digest = MessageDigest.getInstance("SHA-256")
+        apk.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().toHex() == release.sha256
     }
 
     /** Installs the found update. Android ends the app when that succeeds. */
@@ -89,7 +138,11 @@ class Updater(
         _state.update { it.copy(installing = true, error = null) }
         try {
             withContext(dispatcher) {
-                installer.install(release.size) { output -> download(release, output) }
+                val apk = file(release)
+                val ready = matches(apk, release)
+                installer.install(release.size) { output ->
+                    if (ready) apk.inputStream().use { it.copyTo(output) } else download(release, output)
+                }
             }
         } catch (cancelled: CancellationException) {
             _state.update { it.copy(installing = false) }
@@ -117,7 +170,7 @@ class Updater(
                 output.write(buffer, 0, read)
             }
         }
-        val actual = digest.digest().joinToString("") { "%02x".format(it) }
+        val actual = digest.digest().toHex()
         if (received != release.size || actual != release.sha256) {
             throw IOException("the download is damaged")
         }
@@ -133,6 +186,8 @@ class Updater(
     }
 
     fun dismissError() = _state.update { it.copy(error = null) }
+
+    private fun ByteArray.toHex() = joinToString("") { "%02x".format(it) }
 
     private companion object {
         const val TAG = "DenoteUpdate"

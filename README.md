@@ -19,7 +19,7 @@ This is early work for [denote-io/denote#194](https://github.com/denote-io/denot
 The app is not on Google Play, so it updates itself. When a new version is out,
 the vault list offers it. Tap **Update** and allow Denote to install apps once;
 on Android 12 and newer, later updates then install by themselves while you are
-not using the app. Your vaults stay. Version 0.1.0 has no updater yet: install
+not using the app, or a notification offers them. Your vaults stay. Version 0.1.0 has no updater yet: install
 0.1.1 or newer by hand, over the old one.
 
 ## What it does

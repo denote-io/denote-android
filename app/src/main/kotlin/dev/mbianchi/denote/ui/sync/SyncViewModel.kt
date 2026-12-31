@@ -7,6 +7,7 @@ import dev.mbianchi.denote.bridge.DenoteBridge
 import dev.mbianchi.denote.bridge.SyncSetupRequest
 import dev.mbianchi.denote.bridge.SyncStatus
 import dev.mbianchi.denote.bridge.SyncVault
+import dev.mbianchi.denote.data.MacAddress
 import dev.mbianchi.denote.ui.BridgeProvider
 import dev.mbianchi.denote.ui.userMessage
 import kotlinx.coroutines.CancellationException
@@ -28,6 +29,7 @@ class SyncViewModel(
     private val onConfigured: () -> Unit,
     /** Called when sync is disconnected, so background sync stops. */
     private val onDisconnected: () -> Unit,
+    val macAddress: MacAddress,
 ) : ViewModel() {
     private val _state = MutableStateFlow(SyncUiState())
     val state: StateFlow<SyncUiState> = _state.asStateFlow()
@@ -53,6 +55,7 @@ class SyncViewModel(
     /** Joins with a pairing code, scanned or typed. */
     fun pair(code: String, deviceName: String) = change("Pairing") {
         val status = it.syncPair(code.trim(), deviceName.trim())
+        macAddress.remember(code)
         onConfigured()
         status
     }
@@ -106,6 +109,7 @@ class SyncViewModel(
 
     fun disconnect() = change("Disconnecting sync") {
         val status = it.syncDisconnect()
+        macAddress.forget()
         onDisconnected()
         status
     }

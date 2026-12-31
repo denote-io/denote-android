@@ -134,7 +134,8 @@ class AndroidApkInstaller(private val context: Context) : ApkInstaller {
 /** Receives what Android did with an update. After a success the app is simply restarted. */
 class InstallResultReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val updater = (context.applicationContext as DenoteApplication).container.updater
+        val container = (context.applicationContext as DenoteApplication).container
+        val updater = container.updater
         val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
         when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
             PackageInstaller.STATUS_SUCCESS -> Log.i(TAG, "The update is installed")
@@ -147,6 +148,7 @@ class InstallResultReceiver : BroadcastReceiver() {
                 } else {
                     Log.i(TAG, "Android wants the user to confirm the update")
                     updater.waitForUser()
+                    updater.state.value.available?.let { container.notifier.updateReady(it.version) }
                 }
             }
             PackageInstaller.STATUS_FAILURE_ABORTED -> updater.failed(null)
@@ -159,15 +161,17 @@ class InstallResultReceiver : BroadcastReceiver() {
     }
 }
 
+internal fun isMetered(context: Context) = context.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
+
 /** Keeps the app up to date while nobody is using it. */
 class UpdateScheduler(private val context: Context) {
     private val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
-    /** Safe to call on every start. */
-    fun keepDaily() {
-        val request = PeriodicWorkRequestBuilder<UpdateWorker>(1, TimeUnit.DAYS).setConstraints(online).build()
+    /** Twice a day. Safe to call on every start. */
+    fun keepChecking() {
+        val request = PeriodicWorkRequestBuilder<UpdateWorker>(12, TimeUnit.HOURS).setConstraints(online).build()
         WorkManager.getInstance(context)
-            .enqueueUniquePeriodicWork("denote-update-daily", ExistingPeriodicWorkPolicy.KEEP, request)
+            .enqueueUniquePeriodicWork("denote-update-daily", ExistingPeriodicWorkPolicy.UPDATE, request)
     }
 
     /** Installs a found update shortly after the user left the app. */
@@ -183,11 +187,17 @@ class UpdateScheduler(private val context: Context) {
 
 class UpdateWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
-        val updater = (applicationContext as DenoteApplication).container.updater
+        val container = (applicationContext as DenoteApplication).container
+        val updater = container.updater
         if (!updater.check()) return if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.failure()
-        val metered = applicationContext.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
-        // Installing ends the app, and mobile data is the user's to spend.
-        if (updater.installsItself && !appIsVisible && !metered) updater.install()
+        // Mobile data is the user's to spend.
+        if (updater.state.value.available == null || isMetered(applicationContext) || !updater.fetch()) return Result.success()
+        // Installing ends the app. The card in the app offers the update while it is on screen.
+        if (appIsVisible) return Result.success()
+        if (updater.installsItself) updater.install()
+        val state = updater.state.value
+        // After an install that Android accepted, the app has ended or its receiver takes over.
+        if (!state.installing) state.available?.let { container.notifier.updateReady(it.version) }
         return Result.success()
     }
 

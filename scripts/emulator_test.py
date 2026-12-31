@@ -148,6 +148,8 @@ def test():
 
     step("The app starts")
     adb("install", "-r", apk)
+    # Fails before Android 13, which has no such permission.
+    shell(f"pm grant {PACKAGE} android.permission.POST_NOTIFICATIONS", check=False)
     adb("reverse", f"tcp:{PORT}", f"tcp:{PORT}")
     adb("logcat", "-c")
     launch()

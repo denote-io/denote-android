@@ -91,5 +91,10 @@ private storage, protected by Android's file-based encryption.
 ## Open Denote on the Mac
 
 A paired computer can sync only while Denote is open there. After a failed sync, the Sync screen offers to open it on
-a Mac that runs the Open on Mac helper. Pairing gives the phone the computer's network address, not its Tailscale
-name, so enter that name once. The helper knows the phone by its Tailscale login and gets no sync key or vault data.
+a Mac that runs the [Open on Mac](https://github.com/synctune-io/open-on-mac) helper. The pairing code holds the Mac's
+Tailscale IP address, and the phone asks Tailscale's DNS for its name, so there is nothing to type. Only a phone paired
+with an older version of the app asks for the name. The helper knows the phone by its Tailscale login and gets no sync key or vault data.
+
+## Notifications
+
+Background sync tells about new conflicts. Failed syncs stay quiet, because a paired computer is often off.

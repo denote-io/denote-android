@@ -32,7 +32,7 @@ fun UpdateCard(state: UpdateState, isAllowed: () -> Boolean, onInstall: () -> Un
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Denote ${release.version} is available", style = MaterialTheme.typography.titleMedium)
             if (state.installing) {
-                Text("Downloading the update. Denote closes when it installs.", style = MaterialTheme.typography.bodyMedium)
+                Text(if (state.downloaded) "Denote closes when it installs." else "Downloading the update. Denote closes when it installs.", style = MaterialTheme.typography.bodyMedium)
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 return@Column
             }

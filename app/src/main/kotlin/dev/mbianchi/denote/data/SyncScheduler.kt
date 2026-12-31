@@ -69,12 +69,14 @@ class SyncScheduler(private val context: Context) {
 class SyncWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
         return try {
-            val bridge = (applicationContext as DenoteApplication).container.bridge()
+            val container = (applicationContext as DenoteApplication).container
+            val bridge = container.bridge()
             when (bridge.syncStatus().state) {
                 // Nothing to do until the user sets sync up, unlocks it, or resumes it.
                 SyncState.NOT_CONFIGURED, SyncState.NEEDS_PASSPHRASE, SyncState.PAUSED -> Result.success()
                 else -> {
                     val status = bridge.syncRun()
+                    container.notifier.conflicts(status.conflicts.map { it.id }.toSet())
                     // A paired computer is often off or elsewhere; the periodic sync looks for it again.
                     val retry = status.lastRun?.ok == false && status.backend?.isPairedComputer != true
                     if (retry) Result.retry() else Result.success()
