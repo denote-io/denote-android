@@ -297,6 +297,8 @@ def test_pairing():
     tap("Enter the code instead")
     fill("Pairing code", code)
     tap("Pair", scroll=True)
+    # Clearing the app's data withdrew the permission, so it asks once sync is set up.
+    tap("ALLOW", seconds=90)
     locate("Paired with Synthetic desktop", seconds=90)
     tap("Download to this phone", seconds=90, scroll=True)
     locate("Stop syncing", seconds=90, scroll=True)
