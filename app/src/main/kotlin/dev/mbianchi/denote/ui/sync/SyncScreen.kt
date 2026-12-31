@@ -23,6 +23,7 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -68,6 +69,8 @@ import dev.mbianchi.denote.bridge.SyncState
 import dev.mbianchi.denote.bridge.SyncStatus
 import dev.mbianchi.denote.bridge.SyncVault
 import dev.mbianchi.denote.bridge.VaultSyncState
+import dev.mbianchi.denote.data.MacOpener
+import dev.mbianchi.denote.ui.AskForNotifications
 import dev.mbianchi.denote.ui.ConfirmDialog
 import dev.mbianchi.denote.ui.LoadingBox
 import dev.mbianchi.denote.ui.MessageEffect
@@ -120,6 +123,7 @@ fun SyncScreen(viewModel: SyncViewModel, onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (status.state != SyncState.NOT_CONFIGURED) AskForNotifications()
             when (status.state) {
                 SyncState.NOT_CONFIGURED -> Setup(enabled = !state.busy, viewModel)
                 SyncState.NEEDS_PASSPHRASE -> if (status.backend?.isPairedComputer == true) {
@@ -396,7 +400,10 @@ private fun Connected(status: SyncStatus, busy: Boolean, viewModel: SyncViewMode
         }
     }
 
-    if (status.backend?.isPairedComputer == true) LocalNetworkCard()
+    if (status.backend?.isPairedComputer == true) {
+        LocalNetworkCard()
+        if (!running && status.lastRun?.ok == false) OpenOnMacCard(viewModel)
+    }
 
     if (status.conflicts.isNotEmpty()) {
         Text("Conflicts", style = MaterialTheme.typography.titleSmall)
@@ -424,6 +431,65 @@ private fun Connected(status: SyncStatus, busy: Boolean, viewModel: SyncViewMode
     }
 
     DisconnectButton(enabled = !busy, onDisconnect = viewModel::disconnect)
+}
+
+/** Opens Denote on the paired Mac. Shows nothing when that Mac has no helper. */
+@Composable
+private fun OpenOnMacCard(viewModel: SyncViewModel) {
+    val macAddress = viewModel.macAddress
+    var address by remember { mutableStateOf("") }
+    var editing by remember { mutableStateOf(false) }
+    LaunchedEffect(macAddress) { address = macAddress.find() }
+    val mac = rememberOpenOnMac(address, offline = true, viewModel::reconnect)
+    val found = mac?.available == true
+    if (!found && !macAddress.askUser) return
+
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Is Denote closed on your Mac?", style = MaterialTheme.typography.titleSmall)
+            OpenOnMacButton(mac)
+            if (macAddress.askUser) {
+                if (!found) {
+                    Text(
+                        if (mac == null) {
+                            "With the Open on Mac helper on your Mac, this phone can open it."
+                        } else {
+                            "No Open on Mac helper answers at $address."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                TextButton(onClick = { editing = true }) { Text(if (mac == null) "Enter the Mac's address" else "Change address") }
+            }
+        }
+    }
+    if (editing) {
+        MacAddressDialog(address, onDismiss = { editing = false }) {
+            macAddress.enter(it)
+            address = it
+            editing = false
+        }
+    }
+}
+
+@Composable
+private fun MacAddressDialog(address: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    val field = rememberTextFieldState(address.removePrefix("https://"))
+    val entered = field.text.trim().toString().removePrefix("https://").trimEnd('/')
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Mac's Tailscale address") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Its name in the Tailscale app, such as my-mac.example.ts.net.")
+                Field("Address", field, keyboard = KeyboardType.Uri)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = MacOpener.helperFor("https://$entered") != null, onClick = { onSave("https://$entered") }) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Composable

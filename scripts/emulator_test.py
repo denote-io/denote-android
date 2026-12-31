@@ -148,6 +148,8 @@ def test():
 
     step("The app starts")
     adb("install", "-r", apk)
+    # Fails before Android 13, which has no such permission.
+    shell(f"pm grant {PACKAGE} android.permission.POST_NOTIFICATIONS", check=False)
     adb("reverse", f"tcp:{PORT}", f"tcp:{PORT}")
     adb("logcat", "-c")
     launch()
@@ -295,6 +297,8 @@ def test_pairing():
     tap("Enter the code instead")
     fill("Pairing code", code)
     tap("Pair", scroll=True)
+    # Clearing the app's data withdrew the permission, so it asks once sync is set up.
+    tap("ALLOW", seconds=90)
     locate("Paired with Synthetic desktop", seconds=90)
     tap("Download to this phone", seconds=90, scroll=True)
     locate("Stop syncing", seconds=90, scroll=True)

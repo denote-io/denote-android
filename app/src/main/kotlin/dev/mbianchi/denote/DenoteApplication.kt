@@ -10,6 +10,7 @@ class DenoteApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        container.notifier.createChannels()
         container.syncScheduler.keepPeriodic()
         container.keepUpdated()
     }

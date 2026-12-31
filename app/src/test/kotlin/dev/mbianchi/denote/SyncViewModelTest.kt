@@ -10,6 +10,8 @@ import dev.mbianchi.denote.bridge.SyncState
 import dev.mbianchi.denote.bridge.SyncStatus
 import dev.mbianchi.denote.bridge.SyncVault
 import dev.mbianchi.denote.bridge.VaultSyncState
+import dev.mbianchi.denote.data.MacAddress
+import dev.mbianchi.denote.data.MacMemory
 import dev.mbianchi.denote.ui.sync.SyncViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -29,7 +31,12 @@ class SyncViewModelTest {
     private var scheduled = 0
     private var cancelled = 0
 
-    private fun sync() = SyncViewModel({ bridge }, onConfigured = { scheduled++ }, onDisconnected = { cancelled++ })
+    private val macMemory = object : MacMemory {
+        override var address = ""
+        override var tailscaleIps: List<String>? = null
+    }
+
+    private fun sync() = SyncViewModel({ bridge }, onConfigured = { scheduled++ }, onDisconnected = { cancelled++ }, macAddress = MacAddress(macMemory) { null })
 
     private val request = SyncSetupRequest(
         mode = SetupMode.JOIN,

@@ -18,17 +18,23 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class UpdaterTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
     private val downloads = "https://example.test/releases/"
     private val apk = "synthetic apk".repeat(10_000).encodeToByteArray()
 
     private inner class Source(var feed: String) : ReleaseSource {
         var body = apk
         override fun latest() = feed.ifEmpty { throw IOException("offline") }
-        override fun open(url: String): InputStream = body.inputStream()
+        var opened = 0
+        override fun open(url: String): InputStream = body.inputStream().also { opened++ }
     }
 
     private class Installer(override var allowed: Boolean = true, override val silent: Boolean = true) : ApkInstaller {
@@ -57,7 +63,7 @@ class UpdaterTest {
     private val memory = Memory()
 
     private fun TestScope.updater(installed: String = "0.1.9", installer: ApkInstaller = this@UpdaterTest.installer) =
-        Updater(installed, downloads, source, installer, memory, UnconfinedTestDispatcher(testScheduler))
+        Updater(installed, downloads, source, installer, memory, folder.root, UnconfinedTestDispatcher(testScheduler))
 
     @Test
     fun aNewerVersionIsFoundAndInstalled() = runTest {
@@ -101,6 +107,43 @@ class UpdaterTest {
             assertFalse(feed, updater.check())
             assertNull(updater.state.value.available)
         }
+    }
+
+    @Test
+    fun aDownloadedUpdateInstallsWithoutDownloadingAgain() = runTest {
+        val updater = updater()
+        assertFalse(updater.fetch())
+        updater.check()
+        assertTrue(updater.fetch())
+        assertTrue(updater.fetch())
+        assertTrue(updater.state.value.downloaded)
+        updater.check()
+        assertTrue(updater.state.value.downloaded)
+
+        updater.install()
+        assertArrayEquals(apk, installer.installed)
+        assertEquals(1, source.opened)
+    }
+
+    @Test
+    fun aDamagedDownloadIsNotKept() = runTest {
+        source.body = apk.copyOf().also { it[5] = 0 }
+        val updater = updater()
+        updater.check()
+        assertFalse(updater.fetch())
+        assertFalse(updater.state.value.downloaded)
+        assertEquals(0, folder.root.listFiles()!!.size)
+    }
+
+    @Test
+    fun aFileChangedAfterTheDownloadIsNotInstalled() = runTest {
+        val updater = updater()
+        updater.check()
+        updater.fetch()
+        folder.root.listFiles()!!.single().writeBytes(apk.copyOf().also { it[5] = 0 })
+        updater.install()
+        assertArrayEquals(apk, installer.installed)
+        assertEquals(2, source.opened)
     }
 
     @Test

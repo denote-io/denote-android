@@ -60,6 +60,7 @@ fun DenoteApp(container: AppContainer) {
                                 bridge = bridge,
                                 onConfigured = scheduler::keepPeriodic,
                                 onDisconnected = scheduler::cancelAll,
+                                macAddress = container.macAddress,
                             )
                         }
                     },

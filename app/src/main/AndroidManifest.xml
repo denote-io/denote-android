@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Reaches a paired computer on the same network. Android 17 and newer ask for it. -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <!-- Tells about updates and sync conflicts. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Scans the pairing QR code, nothing else. -->
     <uses-permission android:name="android.permission.CAMERA" />
 
@@ -28,6 +30,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

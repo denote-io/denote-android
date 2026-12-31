@@ -75,16 +75,16 @@ every tap through its own `UriHandler`, so nothing leaves the app unchecked:
 `update/` replaces the app store, because releases live only on GitHub:
 
 - `Updater` asks GitHub's public API for the latest release when the app opens
-  and once a day. The request carries nothing about the user or the vaults.
+  and twice a day. The request carries nothing about the user or the vaults.
 - An update is offered only when its version is higher and GitHub reports a
-  SHA-256 for its single APK. The download goes straight into an Android install
-  session and is committed only when size and SHA-256 match. Android itself
+  SHA-256 for its single APK. On an unmetered network it is downloaded ahead of
+  time, and only a file whose size and SHA-256 match is installed. Android itself
   refuses an APK signed with another key.
 - The user allows Denote once under Android's **Install unknown apps**. On
   Android 12 and newer, updates then install without asking, only while the app is
   not visible and never over a metered network. Withdrawing the permission turns
-  that off. On Android 11, or when Android insists on a confirmation, the vault
-  list offers the update and the user confirms it.
+  that off. On Android 11, or when Android insists on a confirmation, a
+  notification and the vault list offer the update and the user confirms it.
 - Debug builds do not look for updates, because their signature differs.
 
 ## Secrets

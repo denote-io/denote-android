@@ -14,6 +14,7 @@ import dev.mbianchi.denote.update.GitHubReleases
 import dev.mbianchi.denote.update.PreferencesUpdateMemory
 import dev.mbianchi.denote.update.UpdateScheduler
 import dev.mbianchi.denote.update.Updater
+import dev.mbianchi.denote.update.isMetered
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -47,23 +48,31 @@ class AppContainer(context: Context) {
 
     val linkMemory = PreferencesLinkMemory(appContext)
 
+    val macAddress = MacAddress(PreferencesMacMemory(appContext))
+
+    val notifier = Notifier(appContext)
+
     val updater = Updater(
         installed = BuildConfig.VERSION_NAME,
         downloads = BuildConfig.UPDATE_DOWNLOADS,
         source = GitHubReleases(),
         installer = AndroidApkInstaller(appContext),
         memory = PreferencesUpdateMemory(appContext),
+        folder = File(appContext.cacheDir, "updates"),
     )
     private val updateScheduler = UpdateScheduler(appContext)
 
     /** Debug builds have another signature, so a release cannot replace them. */
     fun keepUpdated() {
         if (BuildConfig.DEBUG) return
-        updateScheduler.keepDaily()
+        updateScheduler.keepChecking()
         ProcessLifecycleOwner.get().lifecycle.addObserver(
             object : DefaultLifecycleObserver {
                 override fun onStart(owner: LifecycleOwner) {
-                    if (updater.state.value.available == null) scope.launch { updater.check() }
+                    scope.launch {
+                        if (updater.state.value.available == null) updater.check()
+                        if (!updater.state.value.downloaded && !isMetered(appContext)) updater.fetch()
+                    }
                 }
 
                 override fun onStop(owner: LifecycleOwner) {
@@ -75,7 +84,11 @@ class AppContainer(context: Context) {
 
     /** Installs the found update for the user who asked for it. */
     fun installUpdate() {
-        scope.launch { updater.install() }
+        scope.launch {
+            // Opened from the notification after Android had closed the app.
+            if (updater.state.value.available == null) updater.check()
+            if (updater.allowed) updater.install()
+        }
     }
 
     /** The opened core. Throws when it could not be opened. */
